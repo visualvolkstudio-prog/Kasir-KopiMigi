@@ -834,6 +834,12 @@ h3 { font-size: 16px; font-weight: 700; }
 }
 .printer-panel[hidden] { display: none; }
 
+.printer-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
 /* Divider label inside dropdown */
 .printer-section-label {
   font-size: 11px;

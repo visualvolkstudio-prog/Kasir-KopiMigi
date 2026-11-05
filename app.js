@@ -246,10 +246,13 @@ const els = {
   printerDropdown: document.querySelector("#printerDropdown"),
   printerStatus: document.querySelector("#printerStatus"),
   printerPaperSize: document.querySelector("#printerPaperSize"),
+  printerLogoScale: document.querySelector("#printerLogoScale"),
+  printerCashDrawerMode: document.querySelector("#printerCashDrawerMode"),
   connectPrinter: document.querySelector("#connectPrinter"),
   receiptPrinterWarningBtn: document.querySelector("#receiptPrinterWarningBtn"),
   labelPrinterWarningBtn: document.querySelector("#labelPrinterWarningBtn"),
   testLogoPrint: document.querySelector("#testLogoPrint"),
+  openCashDrawerBtn: document.querySelector("#openCashDrawerBtn"),
   printerHint: document.querySelector("#printerHint"),
   printerBadge: document.querySelector("#printerBadge"),
   printerTabKasir: document.querySelector("#printerTabKasir"),
@@ -4202,6 +4205,10 @@ function initDraggableRows() {
 function initPrinterSettings() {
   const printerSize = localStorage.getItem("kasir-migi-printer-paper-size") || "58mm";
   if (els.printerPaperSize) els.printerPaperSize.value = printerSize;
+  const printerLogoScale = localStorage.getItem("kasir-migi-printer-logo-scale") || "1.35";
+  if (els.printerLogoScale) els.printerLogoScale.value = printerLogoScale;
+  const printerCashDrawerMode = localStorage.getItem("kasir-migi-printer-cash-drawer") || "cash";
+  if (els.printerCashDrawerMode) els.printerCashDrawerMode.value = printerCashDrawerMode;
 
   const labelSettings = getLabelPrinterSettings();
   if (els.labelPrinterPrintEngine) els.labelPrinterPrintEngine.value = labelSettings.printEngine || "bitmap";
@@ -4290,38 +4297,43 @@ async function connectPrinter() {
     });
 
     const server = await state.printerDevice.gatt.connect();
-    let service = null;
+    const matchedServices = [];
     for (const uuid of bleServiceUuids) {
       try {
-        service = await server.getPrimaryService(uuid);
-        break;
+        const svc = await server.getPrimaryService(uuid);
+        if (svc) matchedServices.push(svc);
       } catch {}
     }
-    if (!service) {
-      const services = await server.getPrimaryServices();
-      service = services[0];
+    if (!matchedServices.length) {
+      const services = await server.getPrimaryServices().catch(() => []);
+      matchedServices.push(...services);
     }
-    if (!service) throw new Error("Service printer tidak ditemukan.");
+    if (!matchedServices.length) throw new Error("Service printer tidak ditemukan.");
 
     const characteristicCandidates = [];
-    for (const uuid of bleCharacteristicUuids) {
-      try {
-        const candidate = await service.getCharacteristic(uuid);
-        if (candidate.properties.write || candidate.properties.writeWithoutResponse) {
+    for (const service of matchedServices) {
+      for (const uuid of bleCharacteristicUuids) {
+        try {
+          const candidate = await service.getCharacteristic(uuid);
+          if (
+            (candidate.properties.write || candidate.properties.writeWithoutResponse) &&
+            !characteristicCandidates.some((entry) => entry.uuid === candidate.uuid)
+          ) {
+            characteristicCandidates.push(candidate);
+          }
+        } catch {}
+      }
+      const serviceCharacteristics = await service.getCharacteristics().catch(() => []);
+      serviceCharacteristics.forEach((candidate) => {
+        if (
+          (candidate.properties.write || candidate.properties.writeWithoutResponse) &&
+          !characteristicCandidates.some((entry) => entry.uuid === candidate.uuid)
+        ) {
           characteristicCandidates.push(candidate);
         }
-      } catch {}
+      });
     }
-    const serviceCharacteristics = await service.getCharacteristics().catch(() => []);
-    serviceCharacteristics.forEach((candidate) => {
-      if (
-        (candidate.properties.write || candidate.properties.writeWithoutResponse) &&
-        !characteristicCandidates.some((entry) => entry.uuid === candidate.uuid)
-      ) {
-        characteristicCandidates.push(candidate);
-      }
-    });
-    // Prioritaskan ACK (write-with-response) agar struk panjang tidak kehilangan paket.
+    // Prioritaskan ACK (write-with-response) agar struk panjang & bitmap logo tidak kehilangan paket.
     const characteristic = characteristicCandidates.find((entry) => entry.properties.write)
       || characteristicCandidates.find((entry) => entry.properties.writeWithoutResponse)
       || null;
@@ -4460,15 +4472,46 @@ async function testLogoPrint() {
       0x1b, 0x40,
       ...(await escPosLogoBytes()),
       ...encoder.encode("Test logo Kopi Migi\n\n"),
+      0x1b, 0x64, 0x03,
       0x1d, 0x56, 0x42, 0x00,
     ]);
-    await writePrinterChunks(bytes);
+    await writeReceiptPrinterChunks(bytes);
     toast("Test logo dikirim ke printer.");
   } catch (error) {
     toast(`Test logo gagal: ${error.message}`);
   } finally {
     els.testLogoPrint.disabled = false;
     els.testLogoPrint.textContent = "Test Logo";
+  }
+}
+
+async function openCashDrawer() {
+  if (!state.printerCharacteristic) {
+    toast("Sambungkan printer kasir dulu untuk membuka laci.");
+    togglePrinterDropdown(true);
+    return false;
+  }
+
+  try {
+    if (els.openCashDrawerBtn) {
+      els.openCashDrawerBtn.disabled = true;
+      els.openCashDrawerBtn.textContent = "Membuka...";
+    }
+    const bytes = new Uint8Array([
+      0x1b, 0x40,
+      ...escPosCashDrawerBytes(),
+    ]);
+    await writeReceiptPrinterChunks(bytes);
+    toast("Sinyal buka laci kasir (RJ11) dikirim.");
+    return true;
+  } catch (error) {
+    toast(`Gagal membuka laci: ${error.message}`);
+    return false;
+  } finally {
+    if (els.openCashDrawerBtn) {
+      els.openCashDrawerBtn.disabled = false;
+      els.openCashDrawerBtn.textContent = "Buka Laci";
+    }
   }
 }
 
@@ -6056,11 +6099,11 @@ async function startOrder(event) {
       printStatus: "PRINT_PENDING",
     };
     await saveOfflineTransaction(offlineRecord).catch(() => null);
-    if (navigator.onLine) await syncPendingTransactions({ pull: false }).catch(() => null);
     
-    // Order baru mencetak struk dan label. Saat bill dari tab Belum Dibayar
-    // dilunasi, label sudah dicetak ketika bill dibuat sehingga tidak dicetak
-    // otomatis lagi. Cetak ulang tetap tersedia lewat tombol Cetak Label Cup.
+    // Order baru mencetak struk dan label terlebih dahulu tanpa menunggu
+    // sinkronisasi cloud agar struk dan laci kasir (RJ11) langsung merespons seketika.
+    // Saat bill dari tab Belum Dibayar dilunasi, label sudah dicetak ketika bill
+    // dibuat sehingga tidak dicetak otomatis lagi.
     const printed = await printReceipt(transaction, "paid");
     if (!isPayingUnpaidOrder) printCupLabels(transaction).catch(() => null);
     
@@ -6573,18 +6616,69 @@ function encodeEscPos(text) {
   return new Uint8Array([...init, ...body, ...feedBeforeCut, ...cut]);
 }
 
-async function escPosLogoBytes() {
-  const image = await new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Logo PNG tidak bisa dibaca browser."));
-    img.src = "assets/logo-migi-print.png";
-  });
+let _cachedReceiptLogoImage = null;
+const _cachedReceiptLogoRaster = new Map();
 
-  const targetWidth = els.printerPaperSize.value === "80mm" ? 128 : 96;
+function getReceiptLogoScale() {
+  const raw = Number(els.printerLogoScale?.value || localStorage.getItem("kasir-migi-printer-logo-scale") || 1.35);
+  return Number.isFinite(raw) && raw >= 0.8 && raw <= 2.5 ? raw : 1.35;
+}
+
+function getCashDrawerMode() {
+  return els.printerCashDrawerMode?.value || localStorage.getItem("kasir-migi-printer-cash-drawer") || "cash";
+}
+
+function isCashTransaction(transaction = {}) {
+  if (isStaffDrinkTransaction(transaction) || isOnlineChannel(transaction.channel)) return false;
+  if (transaction.paymentBreakdown && typeof transaction.paymentBreakdown === "object" && !Array.isArray(transaction.paymentBreakdown)) {
+    return Number(transaction.paymentBreakdown.Tunai || 0) > 0;
+  }
+  const method = String(transactionPaymentMethod(transaction) || "").trim().toLowerCase();
+  return method === "tunai" || method === "cash";
+}
+
+function shouldOpenCashDrawer(transaction = {}, kind = "paid") {
+  if (kind !== "paid") return false;
+  if (isStaffDrinkTransaction(transaction)) return false;
+  const mode = getCashDrawerMode();
+  if (mode === "off") return false;
+  if (mode === "all_paid") return true;
+  return isCashTransaction(transaction);
+}
+
+function escPosCashDrawerBytes() {
+  // ESC p m t1 t2 (0x1b 0x70 m t1 t2)
+  // Kirim pulsa ke Pin 2 (m=0x00) dan Pin 5 (m=0x01) dengan durasi ON 50ms (0x19) & OFF 240ms (0x78)
+  // agar laci kasir RJ11 langsung terbuka baik menggunakan konfigurasi kabel Pin 2 maupun Pin 5.
+  return [
+    0x1b, 0x70, 0x00, 0x19, 0x78,
+    0x1b, 0x70, 0x01, 0x19, 0x78,
+  ];
+}
+
+async function escPosLogoBytes() {
+  const paperSize = els.printerPaperSize?.value || localStorage.getItem("kasir-migi-printer-paper-size") || "58mm";
+  const heightScale = getReceiptLogoScale();
+  const cacheKey = `${paperSize}:${heightScale}`;
+  if (_cachedReceiptLogoRaster.has(cacheKey)) {
+    return _cachedReceiptLogoRaster.get(cacheKey);
+  }
+
+  if (!_cachedReceiptLogoImage) {
+    _cachedReceiptLogoImage = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Logo PNG tidak bisa dibaca browser."));
+      img.src = "assets/logo-migi-print.png";
+    });
+  }
+  const image = _cachedReceiptLogoImage;
+
+  const targetWidth = paperSize === "80mm" ? 128 : 96;
   const ratio = image.height / image.width;
   const width = Math.ceil(targetWidth / 8) * 8;
-  const height = Math.max(1, Math.round(width * ratio));
+  // Kompensasi proporsi tinggi vertikal agar logo tidak gepeng pada printer thermal adaptor
+  const height = Math.max(1, Math.round(width * ratio * heightScale));
   const widthBytes = Math.ceil(width / 8);
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -6598,15 +6692,15 @@ async function escPosLogoBytes() {
   const raster = [];
   for (let y = 0; y < height; y += 1) {
     for (let xByte = 0; xByte < widthBytes; xByte += 1) {
-        let byte = 0;
-        for (let bit = 0; bit < 8; bit += 1) {
+      let byte = 0;
+      for (let bit = 0; bit < 8; bit += 1) {
         const x = xByte * 8 + bit;
         if (x >= width) continue;
-          const index = (y * width + x) * 4;
-          const alpha = pixels[index + 3];
-          const luminance = 0.299 * pixels[index] + 0.587 * pixels[index + 1] + 0.114 * pixels[index + 2];
-          if (alpha > 24 && luminance < 170) byte |= 0x80 >> bit;
-        }
+        const index = (y * width + x) * 4;
+        const alpha = pixels[index + 3];
+        const luminance = 0.299 * pixels[index] + 0.587 * pixels[index + 1] + 0.114 * pixels[index + 2];
+        if (alpha > 24 && luminance < 170) byte |= 0x80 >> bit;
+      }
       raster.push(byte);
     }
   }
@@ -6616,12 +6710,16 @@ async function escPosLogoBytes() {
   const yL = height & 0xff;
   const yH = (height >> 8) & 0xff;
 
-  return [
+  const result = [
     0x1b, 0x61, 0x01,
     0x1d, 0x76, 0x30, 0x00, xL, xH, yL, yH,
     ...raster,
-    0x0a, 0x1b, 0x61, 0x00,
+    0x0a,
+    0x1b, 0x32,
+    0x1b, 0x61, 0x00,
   ];
+  _cachedReceiptLogoRaster.set(cacheKey, result);
+  return result;
 }
 
 async function escPosLabelLogoBytes() {
@@ -6714,15 +6812,16 @@ function escPosWifiQrBytes(payload) {
 async function encodeEscPosReceipt(transaction, kind) {
   const encoder = new TextEncoder();
   const init = [0x1b, 0x40];
+  const drawerBlock = shouldOpenCashDrawer(transaction, kind) ? escPosCashDrawerBytes() : [];
   const wifiPayload = kind === "paid" ? wifiQrPayload(transaction) : "";
   const body = [...encoder.encode(receiptText(transaction, kind, { includeFooter: !wifiPayload }))];
   const wifiBlock = wifiPayload ? escPosWifiQrBytes(wifiPayload) : [];
   const feedBeforeCut = [0x1b, 0x64, 0x04];
   const cut = [0x1d, 0x56, 0x42, 0x00];
   try {
-    return new Uint8Array([...init, ...(await escPosLogoBytes()), ...body, ...wifiBlock, ...feedBeforeCut, ...cut]);
+    return new Uint8Array([...init, ...drawerBlock, ...(await escPosLogoBytes()), ...body, ...wifiBlock, ...feedBeforeCut, ...cut]);
   } catch {
-    return new Uint8Array([...init, ...body, ...wifiBlock, ...feedBeforeCut, ...cut]);
+    return new Uint8Array([...init, ...drawerBlock, ...body, ...wifiBlock, ...feedBeforeCut, ...cut]);
   }
 }
 
@@ -6734,21 +6833,30 @@ async function writePrinterChunks(
   { burstEvery = 0, burstPauseMs = 0, chunkSize = 20 } = {},
 ) {
   if (!characteristic) return;
-  // Maksimum umum BLE adalah 20 byte; menjaga 20 byte dengan ACK mencegah
-  // byte raster hilang sehingga perintah GS FF (gap feed) di akhir tidak rusak.
-  const safeChunkSize = Math.max(8, Math.min(20, Number(chunkSize || 20)));
+  // Default 20 byte untuk label printer (GS FF gap sensor), namun izinkan chunk
+  // lebih besar (mis. 128 byte) pada printer struk adaptor listrik dengan fallback otomatis ke 20 byte.
+  let safeChunkSize = Math.max(8, Math.min(240, Number(chunkSize || 20)));
   const canWriteWithResponse = characteristic.properties.write;
   const canWriteWithoutResponse = characteristic.properties.writeWithoutResponse;
   for (let index = 0; index < bytes.length; index += safeChunkSize) {
     const chunk = bytes.slice(index, index + safeChunkSize);
-    if (preferResponse && canWriteWithResponse) {
-      await characteristic.writeValueWithResponse(chunk);
-    } else if (canWriteWithoutResponse) {
-      await characteristic.writeValueWithoutResponse(chunk);
-    } else if (canWriteWithResponse) {
-      await characteristic.writeValueWithResponse(chunk);
-    } else {
-      throw new Error("Characteristic printer tidak mendukung write.");
+    try {
+      if (preferResponse && canWriteWithResponse) {
+        await characteristic.writeValueWithResponse(chunk);
+      } else if (canWriteWithoutResponse) {
+        await characteristic.writeValueWithoutResponse(chunk);
+      } else if (canWriteWithResponse) {
+        await characteristic.writeValueWithResponse(chunk);
+      } else {
+        throw new Error("Characteristic printer tidak mendukung write.");
+      }
+    } catch (err) {
+      if (safeChunkSize > 20) {
+        safeChunkSize = 20;
+        index -= safeChunkSize;
+        continue;
+      }
+      throw err;
     }
     const effectiveDelay = chunkDelayMs;
     if (effectiveDelay > 0) {
@@ -6759,6 +6867,25 @@ async function writePrinterChunks(
       await new Promise((resolve) => setTimeout(resolve, burstPauseMs));
     }
   }
+}
+
+async function writeReceiptPrinterChunks(bytes, characteristic = state.printerCharacteristic) {
+  if (!characteristic) return;
+  const supportsAck = Boolean(characteristic.properties?.write);
+  // Printer struk dengan adaptor listrik memiliki buffer lebih besar & motor stepper cepat.
+  // Mengirim chunk besar (128B ACK / 64B non-ACK) tanpa jeda 80ms di tengah bitmap GS v 0
+  // mencegah motor stepper tersendat yang menyebabkan logo menjadi gepeng & cetak lambat.
+  await writePrinterChunks(
+    bytes,
+    characteristic,
+    supportsAck ? 2 : 8,
+    supportsAck,
+    {
+      chunkSize: supportsAck ? 128 : 64,
+      burstEvery: supportsAck ? 0 : 16,
+      burstPauseMs: supportsAck ? 0 : 25,
+    },
+  );
 }
 
 async function writeLabelPrinterChunks(bytes) {
@@ -7565,21 +7692,7 @@ function saveItemCustomization(event) {
 async function printThermalReceipt(transaction, kind = "paid") {
   try {
     const bytes = await encodeEscPosReceipt(transaction, kind);
-    // Deteksi apakah printer mendukung ACK (write-with-response).
-    // Xprinter/RPP series hanya mendukung writeWithoutResponse — memaksa ACK
-    // pada printer ini akan menyebabkan cetak gagal total. Gunakan preferResponse
-    // hanya jika karakteristik memang mendukungnya.
-    const supportsAck = Boolean(state.printerCharacteristic?.properties?.write);
-    await writePrinterChunks(
-      bytes,
-      state.printerCharacteristic,
-      supportsAck ? 10 : 20,   // delay lebih kecil saat ACK, lebih besar saat tanpa ACK
-      supportsAck,             // preferResponse hanya jika printer mendukung
-      {
-        burstEvery: 12,        // pause setiap 12 chunk agar UART buffer printer murah tidak overflow
-        burstPauseMs: 80,
-      },
-    );
+    await writeReceiptPrinterChunks(bytes, state.printerCharacteristic);
     toast("Struk dikirim ke printer termal.");
     return true;
   } catch (error) {
@@ -11341,6 +11454,7 @@ els.transactionEditPayment?.addEventListener("change", renderTransactionEditModa
 els.logoutBtn.addEventListener("click", logout);
 document.querySelector("#checkinDismissBtn")?.addEventListener("click", dismissCheckinScreen);
 els.testLogoPrint?.addEventListener("click", testLogoPrint);
+els.openCashDrawerBtn?.addEventListener("click", openCashDrawer);
 els.connectLabelPrinter?.addEventListener("click", connectLabelPrinter);
 els.testLabelPrint?.addEventListener("click", testLabelPrint);
 els.printerTabKasir?.addEventListener("click", () => switchPrinterTab("kasir"));
@@ -11348,6 +11462,12 @@ els.printerTabLabel?.addEventListener("click", () => switchPrinterTab("label"));
 
 els.printerPaperSize?.addEventListener("change", () => {
   localStorage.setItem("kasir-migi-printer-paper-size", els.printerPaperSize.value);
+});
+els.printerLogoScale?.addEventListener("change", () => {
+  localStorage.setItem("kasir-migi-printer-logo-scale", els.printerLogoScale.value);
+});
+els.printerCashDrawerMode?.addEventListener("change", () => {
+  localStorage.setItem("kasir-migi-printer-cash-drawer", els.printerCashDrawerMode.value);
 });
 
 function openLabelSettingsModal() {
