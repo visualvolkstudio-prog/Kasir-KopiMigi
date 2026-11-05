@@ -21,7 +21,7 @@
     <link rel="preload" href="assets/phosphor/Phosphor-Fill.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="assets/phosphor.css?v=23" />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300..900;1,9..40,300..900&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=170" />
+    <link rel="stylesheet" href="styles.css?v=171" />
   </head>
   <body>
     <section class="login-screen" id="loginScreen" aria-label="Login kasir">
@@ -525,6 +525,14 @@
             <button class="printer-toggle fullscreen-toggle" id="fullscreenToggle" type="button" title="Fullscreen" aria-label="Fullscreen">
               <i class="ph ph-corners-out" aria-hidden="true"></i>
             </button>
+            <button class="printer-toggle cash-drawer-toggle" id="openCashDrawerBtn" type="button" title="Buka laci kasir" aria-label="Buka laci kasir">
+              <svg class="cash-drawer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5.5 3.5h13a1 1 0 0 1 1 1V12h-15V4.5a1 1 0 0 1 1-1z" />
+                <path d="M8 7.5h8" />
+                <rect class="cash-drawer-icon__drawer" x="2.5" y="12" width="19" height="7.5" rx="1.5" />
+                <path class="cash-drawer-icon__drawer" d="M10 15.75h4" />
+              </svg>
+            </button>
             <div class="printer-menu-wrap">
               <button class="printer-toggle disconnected" id="printerToggle" type="button" title="Printer termal" aria-expanded="false">
                 <i class="ph ph-printer" aria-hidden="true"></i>
@@ -554,17 +562,6 @@
                     </select>
                   </label>
                   <label>
-                    Proporsi tinggi logo
-                    <select id="printerLogoScale">
-                      <option value="1">100% (Normal)</option>
-                      <option value="1.25">125% (Sedikit Tinggi)</option>
-                      <option value="1.35" selected>135% (Anti-Gepeng)</option>
-                      <option value="1.5">150% (Tinggi)</option>
-                      <option value="1.75">175% (Ekstra Tinggi)</option>
-                      <option value="2">200% (Lipat Dua)</option>
-                    </select>
-                  </label>
-                  <label>
                     Laci kasir (RJ11)
                     <select id="printerCashDrawerMode">
                       <option value="cash" selected>Otomatis saat Tunai (Cash)</option>
@@ -573,10 +570,7 @@
                     </select>
                   </label>
                   <button class="primary-button full-button" id="connectPrinter" type="button">Sambungkan Printer</button>
-                  <div class="printer-action-row">
-                    <button class="secondary-button full-button" id="testLogoPrint" type="button">Test Logo</button>
-                    <button class="secondary-button full-button" id="openCashDrawerBtn" type="button">Buka Laci</button>
-                  </div>
+                  <button class="secondary-button full-button" id="testLogoPrint" type="button">Test Logo</button>
                   <p class="printer-hint" id="printerHint">Gunakan Chrome/Brave desktop jika tombol Bluetooth tidak muncul.</p>
                 </div>
 
@@ -1876,6 +1870,7 @@
     <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
     <div class="toast toast--urgent" id="toastUrgent" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
-    <script src="app.js?v=170"></script>
+    <script src="assets/vendor/qrcode-generator.js?v=1"></script>
+    <script src="app.js?v=171"></script>
   </body>
 </html>

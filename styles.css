@@ -3589,6 +3589,46 @@ body.locked .login-screen { display: grid; }
   color: var(--brand);
 }
 
+/* Tombol buka laci kasir (header) */
+.cash-drawer-toggle {
+  color: var(--ink);
+}
+
+.cash-drawer-toggle .cash-drawer-icon {
+  display: block;
+  overflow: visible;
+}
+
+.cash-drawer-icon__drawer {
+  transition: transform 0.18s ease-out;
+}
+
+.cash-drawer-toggle:hover .cash-drawer-icon__drawer,
+.cash-drawer-toggle:focus-visible .cash-drawer-icon__drawer {
+  transform: translateY(1.5px);
+}
+
+.cash-drawer-toggle.is-opening {
+  color: var(--accent);
+  border-color: rgba(0, 52, 155, 0.3);
+  background: var(--accent-soft);
+  cursor: progress;
+}
+
+.cash-drawer-toggle.is-opening .cash-drawer-icon__drawer {
+  animation: cash-drawer-slide 0.5s ease-out infinite alternate;
+}
+
+@keyframes cash-drawer-slide {
+  from { transform: translateY(0); }
+  to { transform: translateY(2.5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cash-drawer-icon__drawer { transition: none; }
+  .cash-drawer-toggle.is-opening .cash-drawer-icon__drawer { animation: none; }
+}
+
 .order-card {
   position: relative;
   width: min(840px, calc(100vw - 24px));

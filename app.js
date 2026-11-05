@@ -246,7 +246,6 @@ const els = {
   printerDropdown: document.querySelector("#printerDropdown"),
   printerStatus: document.querySelector("#printerStatus"),
   printerPaperSize: document.querySelector("#printerPaperSize"),
-  printerLogoScale: document.querySelector("#printerLogoScale"),
   printerCashDrawerMode: document.querySelector("#printerCashDrawerMode"),
   connectPrinter: document.querySelector("#connectPrinter"),
   receiptPrinterWarningBtn: document.querySelector("#receiptPrinterWarningBtn"),
@@ -4205,8 +4204,6 @@ function initDraggableRows() {
 function initPrinterSettings() {
   const printerSize = localStorage.getItem("kasir-migi-printer-paper-size") || "58mm";
   if (els.printerPaperSize) els.printerPaperSize.value = printerSize;
-  const printerLogoScale = localStorage.getItem("kasir-migi-printer-logo-scale") || "1.35";
-  if (els.printerLogoScale) els.printerLogoScale.value = printerLogoScale;
   const printerCashDrawerMode = localStorage.getItem("kasir-migi-printer-cash-drawer") || "cash";
   if (els.printerCashDrawerMode) els.printerCashDrawerMode.value = printerCashDrawerMode;
 
@@ -4495,7 +4492,7 @@ async function openCashDrawer() {
   try {
     if (els.openCashDrawerBtn) {
       els.openCashDrawerBtn.disabled = true;
-      els.openCashDrawerBtn.textContent = "Membuka...";
+      els.openCashDrawerBtn.classList.add("is-opening");
     }
     const bytes = new Uint8Array([
       0x1b, 0x40,
@@ -4510,7 +4507,7 @@ async function openCashDrawer() {
   } finally {
     if (els.openCashDrawerBtn) {
       els.openCashDrawerBtn.disabled = false;
-      els.openCashDrawerBtn.textContent = "Buka Laci";
+      els.openCashDrawerBtn.classList.remove("is-opening");
     }
   }
 }
@@ -6619,9 +6616,12 @@ function encodeEscPos(text) {
 let _cachedReceiptLogoImage = null;
 const _cachedReceiptLogoRaster = new Map();
 
+// Kompensasi tinggi logo tetap (bukan pilihan user): dot printer thermal Bluetooth
+// umumnya sedikit lebih pendek secara vertikal, 1.35x membuat logo tampil proporsional.
+const RECEIPT_LOGO_HEIGHT_SCALE = 1.35;
+
 function getReceiptLogoScale() {
-  const raw = Number(els.printerLogoScale?.value || localStorage.getItem("kasir-migi-printer-logo-scale") || 1.35);
-  return Number.isFinite(raw) && raw >= 0.8 && raw <= 2.5 ? raw : 1.35;
+  return RECEIPT_LOGO_HEIGHT_SCALE;
 }
 
 function getCashDrawerMode() {
@@ -6780,7 +6780,8 @@ async function escPosLabelLogoBytes() {
 }
 
 function escapeWifiQrValue(value = "") {
-  return String(value).replace(/([\\;,"])/g, "\\$1");
+  // Spesifikasi WIFI: wajib meng-escape \ ; , " dan : agar kamera HP tidak salah baca.
+  return String(value).replace(/([\\;,":])/g, "\\$1");
 }
 
 function wifiQrPayload(transaction = {}) {
@@ -6790,21 +6791,78 @@ function wifiQrPayload(transaction = {}) {
   return `WIFI:T:${settings.security};S:${escapeWifiQrValue(settings.ssid)};P:${escapeWifiQrValue(settings.password)};;`;
 }
 
-function escPosWifiQrBytes(payload) {
+// QR dirender sendiri menjadi bitmap (GS v 0) — jalur yang sama dengan logo.
+// Perintah QR bawaan printer (GS ( k) tidak didukung konsisten oleh printer
+// Bluetooth murah dan mudah gagal bila paketnya terpotong saat dikirim via BLE.
+function escPosWifiQrRasterBytes(payload) {
+  if (typeof qrcode !== "function") return null;
+  const qr = qrcode(0, "M");
+  if (qrcode.stringToBytesFuncs?.["UTF-8"]) qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+  qr.addData(payload, "Byte");
+  qr.make();
+
+  const moduleCount = qr.getModuleCount();
+  const quietZone = 4;
+  const totalModules = moduleCount + quietZone * 2;
+  const paperSize = els.printerPaperSize?.value || localStorage.getItem("kasir-migi-printer-paper-size") || "58mm";
+  const targetDots = paperSize === "80mm" ? 320 : 240;
+  const cell = Math.max(3, Math.floor(targetDots / totalModules));
+  const height = totalModules * cell;
+  const widthBytes = Math.ceil(height / 8);
+
+  const raster = new Array(widthBytes * height).fill(0);
+  for (let row = 0; row < moduleCount; row += 1) {
+    for (let col = 0; col < moduleCount; col += 1) {
+      if (!qr.isDark(row, col)) continue;
+      const x0 = (col + quietZone) * cell;
+      const y0 = (row + quietZone) * cell;
+      for (let dy = 0; dy < cell; dy += 1) {
+        const rowOffset = (y0 + dy) * widthBytes;
+        for (let dx = 0; dx < cell; dx += 1) {
+          const x = x0 + dx;
+          raster[rowOffset + (x >> 3)] |= 0x80 >> (x & 7);
+        }
+      }
+    }
+  }
+
+  return [
+    0x1d, 0x76, 0x30, 0x00,
+    widthBytes & 0xff, (widthBytes >> 8) & 0xff,
+    height & 0xff, (height >> 8) & 0xff,
+    ...raster,
+    0x0a,
+  ];
+}
+
+function escPosNativeWifiQrBytes(payload) {
   const data = [...new TextEncoder().encode(payload)];
   const storeLength = data.length + 3;
   const pL = storeLength & 0xff;
   const pH = (storeLength >> 8) & 0xff;
   return [
-    0x1b, 0x61, 0x01,
-    ...new TextEncoder().encode("Scan untuk terhubung\n"),
     0x1d, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00,
     0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, 0x06,
     0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31,
     0x1d, 0x28, 0x6b, pL, pH, 0x31, 0x50, 0x30, ...data,
     0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30,
     0x0a,
-    ...new TextEncoder().encode("Terima kasih sudah mampir.\nDitunggu kembali di Kopi Migi :)\n"),
+  ];
+}
+
+function escPosWifiQrBytes(payload) {
+  const encoder = new TextEncoder();
+  let qrBlock = null;
+  try {
+    qrBlock = escPosWifiQrRasterBytes(payload);
+  } catch (error) {
+    console.warn("QR WiFi bitmap gagal dibuat, pakai perintah QR printer:", error);
+  }
+  return [
+    0x1b, 0x61, 0x01,
+    ...encoder.encode("Scan untuk terhubung WiFi\n"),
+    ...(qrBlock || escPosNativeWifiQrBytes(payload)),
+    ...encoder.encode("Terima kasih sudah mampir.\nDitunggu kembali di Kopi Migi :)\n"),
     0x1b, 0x61, 0x00,
   ];
 }
@@ -11462,9 +11520,6 @@ els.printerTabLabel?.addEventListener("click", () => switchPrinterTab("label"));
 
 els.printerPaperSize?.addEventListener("change", () => {
   localStorage.setItem("kasir-migi-printer-paper-size", els.printerPaperSize.value);
-});
-els.printerLogoScale?.addEventListener("change", () => {
-  localStorage.setItem("kasir-migi-printer-logo-scale", els.printerLogoScale.value);
 });
 els.printerCashDrawerMode?.addEventListener("change", () => {
   localStorage.setItem("kasir-migi-printer-cash-drawer", els.printerCashDrawerMode.value);

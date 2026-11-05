@@ -1,4 +1,4 @@
-const CACHE_NAME = "kasir-migi-v185";
+const CACHE_NAME = "kasir-migi-v186";
 const APP_SHELL = [
   "/app",
   "/pos.html",
@@ -10,6 +10,7 @@ const APP_SHELL = [
   "/assets/favicon-migi.png",
   "/assets/logo-migi.svg",
   "/assets/logo-migi-print.png",
+  "/assets/vendor/qrcode-generator.js",
   "/assets/logo-migi.png",
   "/assets/logo-miginew.png",
   "/assets/logo-miginew-transparent.png",
