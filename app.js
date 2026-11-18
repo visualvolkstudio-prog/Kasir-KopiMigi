@@ -371,6 +371,12 @@ const els = {
   customOrderIngredient: document.querySelector("#customOrderIngredient"),
   customOrderIngredientQty: document.querySelector("#customOrderIngredientQty"),
   customOrderIngredientUnit: document.querySelector("#customOrderIngredientUnit"),
+  customOrderAddSecondBean: document.querySelector("#customOrderAddSecondBean"),
+  customOrderSecondBeanWrap: document.querySelector("#customOrderSecondBeanWrap"),
+  customOrderRemoveSecondBean: document.querySelector("#customOrderRemoveSecondBean"),
+  customOrderIngredient2: document.querySelector("#customOrderIngredient2"),
+  customOrderIngredientQty2: document.querySelector("#customOrderIngredientQty2"),
+  customOrderIngredientUnit2: document.querySelector("#customOrderIngredientUnit2"),
   customOrderInfo: document.querySelector("#customOrderInfo"),
   checkoutPanel: document.querySelector(".checkout-panel"),
   cartList: document.querySelector("#cartList"),
@@ -5710,16 +5716,61 @@ function mergeLineItems(items = []) {
   return [...merged.values()];
 }
 
+function isCustomOrderSecondBeanActive() {
+  return Boolean(els.customOrderSecondBeanWrap && !els.customOrderSecondBeanWrap.hidden);
+}
+
+function toggleCustomOrderSecondBean(show) {
+  const active = Boolean(show);
+  if (els.customOrderSecondBeanWrap) els.customOrderSecondBeanWrap.hidden = !active;
+  if (els.customOrderAddSecondBean) els.customOrderAddSecondBean.hidden = active;
+  els.customOrderIngredient2?.toggleAttribute("required", active);
+  els.customOrderIngredientQty2?.toggleAttribute("required", active);
+  if (!active) {
+    if (els.customOrderIngredient2) els.customOrderIngredient2.value = "";
+    if (els.customOrderIngredientQty2) els.customOrderIngredientQty2.value = "";
+    if (els.customOrderIngredientUnit2) els.customOrderIngredientUnit2.value = "-";
+  } else {
+    els.customOrderIngredient2?.focus();
+  }
+  syncCustomOrderIngredientUnit();
+}
+
 function syncCustomOrderIngredientUnit() {
-  const record = getInventory()[els.customOrderIngredient?.value];
-  if (els.customOrderIngredientUnit) els.customOrderIngredientUnit.value = record?.unit || "-";
+  const inventory = getInventory();
+  const record1 = inventory[els.customOrderIngredient?.value];
+  const secondActive = isCustomOrderSecondBeanActive();
+  const record2 = secondActive ? inventory[els.customOrderIngredient2?.value] : null;
+  if (els.customOrderIngredientUnit) els.customOrderIngredientUnit.value = record1?.unit || "-";
+  if (els.customOrderIngredientUnit2) els.customOrderIngredientUnit2.value = record2?.unit || "-";
   if (els.customOrderInfo) {
-    const hasBeanOptions = Object.values(getInventory()).some((item) => item?.name && ingredientCategory(item) === "Bean Kopi");
-    els.customOrderInfo.textContent = record
-      ? `Stock tersedia ${Number(record.stock || 0).toLocaleString("id-ID")} ${record.unit || ""}. Hanya bahan kategori Bean Kopi yang bisa dijual custom.`
-      : hasBeanOptions
-        ? "Pilih bean kopi yang akan dijual custom."
-        : "Belum ada bahan kategori Bean Kopi. Atur kategori bahan baku dulu.";
+    const hasBeanOptions = Object.values(inventory).some((item) => item?.name && ingredientCategory(item) === "Bean Kopi");
+    if (!hasBeanOptions) {
+      els.customOrderInfo.textContent = "Belum ada bahan kategori Bean Kopi. Atur kategori bahan baku dulu.";
+      return;
+    }
+    if (secondActive) {
+      const parts = [record1, record2]
+        .filter(Boolean)
+        .map((rec) => `${rec.name} (${Number(rec.stock || 0).toLocaleString("id-ID")} ${rec.unit || ""})`.trim());
+      if (record1 && record2) {
+        const qty1 = Number(els.customOrderIngredientQty?.value || 0);
+        const qty2 = Number(els.customOrderIngredientQty2?.value || 0);
+        const sameUnit = (record1.unit || "") === (record2.unit || "") && record1.unit;
+        const totalText = qty1 > 0 && qty2 > 0 && sameUnit
+          ? ` Total blend: ${Number(qty1 + qty2).toLocaleString("id-ID")} ${record1.unit}.`
+          : "";
+        els.customOrderInfo.textContent = `Stock tersedia: ${parts.join(" · ")}.${totalText}`;
+      } else if (parts.length) {
+        els.customOrderInfo.textContent = `Stock tersedia: ${parts.join(" · ")}. Pilih bean ke-2 untuk Houseblend.`;
+      } else {
+        els.customOrderInfo.textContent = "Pilih 2 bean kopi untuk menyatukan Houseblend.";
+      }
+      return;
+    }
+    els.customOrderInfo.textContent = record1
+      ? `Stock tersedia ${Number(record1.stock || 0).toLocaleString("id-ID")} ${record1.unit || ""}. Hanya bahan kategori Bean Kopi yang bisa dijual custom.`
+      : "Pilih bean kopi yang akan dijual custom.";
   }
 }
 
@@ -5732,7 +5783,8 @@ function openCustomOrderModal() {
   if (els.customOrderPrice) els.customOrderPrice.value = "";
   if (els.customOrderIngredientQty) els.customOrderIngredientQty.value = "";
   if (els.customOrderIngredient) els.customOrderIngredient.innerHTML = customOrderIngredientOptions();
-  syncCustomOrderIngredientUnit();
+  if (els.customOrderIngredient2) els.customOrderIngredient2.innerHTML = customOrderIngredientOptions();
+  toggleCustomOrderSecondBean(false);
   els.customOrderModal?.classList.add("open");
   els.customOrderModal?.setAttribute("aria-hidden", "false");
   els.customOrderIngredient?.focus();
@@ -5745,16 +5797,45 @@ function closeCustomOrderModal() {
 
 function addCustomOrderToCart(event) {
   event.preventDefault();
+  const inventory = getInventory();
   const price = parseRupiah(els.customOrderPrice?.value);
   const ingredientId = els.customOrderIngredient?.value;
-  const ingredient = getInventory()[ingredientId];
+  const ingredient = inventory[ingredientId];
   const ingredientQty = Number(els.customOrderIngredientQty?.value || 0);
   if (!price || !ingredient || ingredientCategory(ingredient) !== "Bean Kopi" || !Number.isFinite(ingredientQty) || ingredientQty <= 0) {
     toast("Pilih bean kopi, isi jumlah bahan, dan harga jual.");
     return;
   }
-  const unit = ingredient.unit || "";
-  const name = `${ingredient.name} ${Number(ingredientQty).toLocaleString("id-ID")} ${unit}`.trim();
+
+  const customStockUsage = [{
+    ingredientId,
+    ingredientName: ingredient.name,
+    qty: ingredientQty,
+    unit: ingredient.unit || "",
+  }];
+  let name = `${ingredient.name} ${Number(ingredientQty).toLocaleString("id-ID")} ${ingredient.unit || ""}`.trim();
+
+  if (isCustomOrderSecondBeanActive()) {
+    const ingredientId2 = els.customOrderIngredient2?.value;
+    const ingredient2 = inventory[ingredientId2];
+    const ingredientQty2 = Number(els.customOrderIngredientQty2?.value || 0);
+    if (!ingredient2 || ingredientCategory(ingredient2) !== "Bean Kopi" || !Number.isFinite(ingredientQty2) || ingredientQty2 <= 0) {
+      toast("Pilih bean kopi ke-2 dan isi jumlah bahannya.");
+      return;
+    }
+    if (ingredientId2 === ingredientId) {
+      toast("Pilih 2 bean kopi yang berbeda untuk Houseblend.", "warning");
+      return;
+    }
+    customStockUsage.push({
+      ingredientId: ingredientId2,
+      ingredientName: ingredient2.name,
+      qty: ingredientQty2,
+      unit: ingredient2.unit || "",
+    });
+    name = `Houseblend (${ingredient.name} + ${ingredient2.name})`;
+  }
+
   state.cart.push({
     id: `custom-${stableIdFromName(name)}-${Date.now().toString(36)}`,
     name,
@@ -5762,12 +5843,7 @@ function addCustomOrderToCart(event) {
     price,
     qty: 1,
     isCustomOrder: true,
-    customStockUsage: [{
-      ingredientId,
-      ingredientName: ingredient.name,
-      qty: ingredientQty,
-      unit: ingredient.unit || "",
-    }],
+    customStockUsage,
   });
   closeCustomOrderModal();
   renderCart();
@@ -10983,6 +11059,11 @@ els.openCustomOrder?.addEventListener("click", openCustomOrderModal);
 els.cancelCustomOrder?.addEventListener("click", closeCustomOrderModal);
 els.customOrderCancelBtn?.addEventListener("click", closeCustomOrderModal);
 els.customOrderIngredient?.addEventListener("change", syncCustomOrderIngredientUnit);
+els.customOrderIngredient2?.addEventListener("change", syncCustomOrderIngredientUnit);
+els.customOrderIngredientQty?.addEventListener("input", syncCustomOrderIngredientUnit);
+els.customOrderIngredientQty2?.addEventListener("input", syncCustomOrderIngredientUnit);
+els.customOrderAddSecondBean?.addEventListener("click", () => toggleCustomOrderSecondBean(true));
+els.customOrderRemoveSecondBean?.addEventListener("click", () => toggleCustomOrderSecondBean(false));
 
 els.customOrderForm?.addEventListener("submit", addCustomOrderToCart);
 

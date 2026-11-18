@@ -261,6 +261,29 @@
               <input id="customOrderIngredientUnit" type="text" value="-" readonly />
             </label>
           </div>
+          <button class="secondary-button custom-order-blend-toggle" id="customOrderAddSecondBean" type="button">
+            + Tambah Bean ke-2 (Houseblend)
+          </button>
+          <div class="custom-order-bean-two" id="customOrderSecondBeanWrap" hidden>
+            <div class="custom-order-bean-two-head">
+              <span>Bean Kopi 2 (Houseblend)</span>
+              <button class="custom-order-remove-btn" id="customOrderRemoveSecondBean" type="button">Hapus</button>
+            </div>
+            <div class="order-field-grid">
+              <label>
+                Bean kopi 2
+                <select id="customOrderIngredient2"></select>
+              </label>
+              <label>
+                Jumlah bahan
+                <input id="customOrderIngredientQty2" type="number" min="0.01" step="0.01" placeholder="100" />
+              </label>
+              <label>
+                Satuan
+                <input id="customOrderIngredientUnit2" type="text" value="-" readonly />
+              </label>
+            </div>
+          </div>
           <label>
             Harga jual
             <input id="customOrderPrice" type="number" min="0" step="any" inputmode="numeric" placeholder="0" required />
