@@ -5731,6 +5731,9 @@ function toggleCustomOrderSecondBean(show) {
     if (els.customOrderIngredientQty2) els.customOrderIngredientQty2.value = "";
     if (els.customOrderIngredientUnit2) els.customOrderIngredientUnit2.value = "-";
   } else {
+    if (els.customOrderIngredient2 && !els.customOrderIngredient2.options.length) {
+      els.customOrderIngredient2.innerHTML = customOrderIngredientOptions();
+    }
     els.customOrderIngredient2?.focus();
   }
   syncCustomOrderIngredientUnit();

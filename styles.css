@@ -3743,6 +3743,11 @@ body.locked .login-screen { display: grid; }
   background: var(--soft);
 }
 
+.custom-order-bean-two[hidden],
+.custom-order-blend-toggle[hidden] {
+  display: none !important;
+}
+
 .custom-order-bean-two-head {
   display: flex;
   justify-content: space-between;
