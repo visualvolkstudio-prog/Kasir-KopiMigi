@@ -462,6 +462,9 @@ const els = {
   monthItems: document.querySelector("#monthItems"),
   landingViewCount: document.querySelector("#landingViewCount"),
   analyticsLoadingBanner: document.querySelector("#analyticsLoadingBanner"),
+  contributionPeriodLabel: document.querySelector("#contributionPeriodLabel"),
+  contributionBar: document.querySelector("#contributionBar"),
+  contributionGrid: document.querySelector("#contributionGrid"),
   revenueChart: document.querySelector("#revenueChart"),
   bestsellerList: document.querySelector("#bestsellerList"),
   insightList: document.querySelector("#insightList"),
@@ -9181,6 +9184,10 @@ function dailyReportText(todayTransactions, reportDateValue = selectedDailyDate(
     const shiftRevenue = transactions.reduce((sum, entry) => sum + entry.grandTotal, 0);
     return `- ${shift}: ${money(shiftRevenue)} (${transactions.length} transaksi)`;
   });
+  const dailyContribution = computeSalesContribution(normalTransactions);
+  const contributionLines = dailyContribution.segments.map(
+    (seg) => `- ${seg.label}: ${money(seg.revenue)} (${formatContributionPercent(seg.share)} · ${seg.qty} item)`,
+  );
 
   return [
     "Laporan Penjualan",
@@ -9190,6 +9197,9 @@ function dailyReportText(todayTransactions, reportDateValue = selectedDailyDate(
     `Transaksi Normal: ${normalTransactions.length}`,
     `Item terjual: ${items}`,
     `Total Diskon: ${money(discountTotal)}`,
+    "",
+    "Kontribusi Penjualan:",
+    ...contributionLines,
     "",
     "Klasifikasi Pembayaran:",
     ...paymentReportMethods().map((method) => `- ${method}: ${money(paymentTotals.get(method) || 0)}`),
@@ -9242,6 +9252,7 @@ function renderDailySummary(todayTransactions, reportDateValue = selectedDailyDa
       items: transactions.reduce((sum, entry) => sum + entry.items.reduce((inner, item) => inner + item.qty, 0), 0),
     };
   });
+  const dailyContribution = computeSalesContribution(normalTransactions);
   const topItem = [...normalTransactions.reduce((map, entry) => {
     entry.items.forEach((item) => {
       const current = map.get(item.id) || { name: item.name, qty: 0 };
@@ -9263,6 +9274,22 @@ function renderDailySummary(todayTransactions, reportDateValue = selectedDailyDa
       <strong>${dailyCash ? money(dailyCash.amount) : "-"}</strong>
       ${dailyCash?.employee ? `<small>Dicatat ${escapeHtml(dailyCash.employee)}</small>` : ""}
     </article>
+    <div class="daily-segment-summary">
+      <div class="daily-segment-summary-head">Kontribusi Penjualan Hari Ini</div>
+      ${dailyContribution.segments
+        .map(
+          (seg) => `
+            <div class="daily-segment-row">
+              <span class="daily-segment-row-label"><i class="contribution-dot" style="background:${seg.color}" aria-hidden="true"></i>${escapeHtml(seg.label)}</span>
+              <span class="daily-segment-row-values">
+                <small>${formatContributionPercent(seg.share)} · ${seg.qty} item</small>
+                <strong>${money(seg.revenue)}</strong>
+              </span>
+            </div>
+          `,
+        )
+        .join("")}
+    </div>
     <div class="shift-summary">
       ${shiftTotals
         .map(
@@ -9786,6 +9813,144 @@ async function mutateDiscountVoucher(id, updater) {
   }
 }
 
+const ANALYTICS_SALES_SEGMENTS = [
+  { key: "minuman", label: "Minuman", tone: "drinks", color: "#00349b" },
+  { key: "pastries", label: "Pastries", tone: "pastries", color: "#d97706" },
+  { key: "kopi_bubuk", label: "Kopi Bubuk & Roastbean", tone: "beans", color: "#0f766e" },
+];
+
+function analyticsSegmentForItem(item = {}) {
+  const category = String(item?.category || "").trim().toLowerCase();
+  const name = String(item?.name || "").trim().toLowerCase();
+
+  // 1. Custom Order di kasir (selalu Bean Kopi / Houseblend) atau kategori bean/bubuk/roastbean/kemasan
+  if (
+    item?.isCustomOrder ||
+    /\b(bean|roast\s*bean|roastbean|bubuk|powder|kemasan|biji\s*kopi|ground\s*coffee)\b/i.test(category)
+  ) {
+    return "kopi_bubuk";
+  }
+
+  // 2. Kategori Pastries / Snack / Makanan
+  if (
+    /\b(pastry|pastries|snack|makanan|food|roti|cake|kue|bakery|dessert|cemilan|camilan)\b/i.test(category)
+  ) {
+    return "pastries";
+  }
+
+  // 3. Deteksi nama untuk kemasan roastbean / kopi bubuk (termasuk data lama / recovery)
+  if (
+    /\b(roast\s*bean|roastbean|kopi\s*bubuk|bubuk|kemasan|house\s*blend|houseblend|biji\s*kopi|beans?)\b/i.test(name) ||
+    /\b\d+\s*(gr|gram|kg|ons)\b/i.test(name)
+  ) {
+    return "kopi_bubuk";
+  }
+
+  // 4. Deteksi nama untuk Pastries / Snack (jika kategori kosong/Recovery)
+  if (
+    /\b(muffin|cookies?|cake|pudding|puding|roti|donuts?|donat|croissant|toast|pastry|brownies?|pie|tart|waffle|pancake|sandwich|burger|kentang|fries|snack|dimsum|pisang|risol|cireng|kue|bolu|danish|scone|churros|panini|bagel)\b/i.test(name)
+  ) {
+    return "pastries";
+  }
+
+  // 5. Default: Minuman (Es Kopi, Americano, Manual Brew, Botolan, Milk Based, Non Kopi, Air Minum, dll.)
+  return "minuman";
+}
+
+function formatContributionPercent(value = 0) {
+  const num = Number(value) || 0;
+  if (num <= 0) return "0%";
+  if (num >= 99.95) return "100%";
+  return `${num.toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+}
+
+function computeSalesContribution(transactions = []) {
+  const map = new Map(
+    ANALYTICS_SALES_SEGMENTS.map((seg) => [
+      seg.key,
+      { ...seg, revenueFloat: 0, revenue: 0, qty: 0, txCount: 0, customOrderCount: 0, share: 0 },
+    ]),
+  );
+
+  (Array.isArray(transactions) ? transactions : []).forEach((entry) => {
+    const items = Array.isArray(entry?.items) ? entry.items : [];
+    if (!items.length) return;
+    const itemsGross = items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
+    const entryNet = Number(entry?.grandTotal ?? itemsGross);
+    const ratio = itemsGross > 0 ? entryNet / itemsGross : 0;
+    const seenSegments = new Set();
+
+    items.forEach((item) => {
+      const segKey = analyticsSegmentForItem(item);
+      const bucket = map.get(segKey);
+      if (!bucket) return;
+      const qty = Number(item.qty || 0);
+      const gross = Number(item.price || 0) * qty;
+      bucket.revenueFloat += gross * ratio;
+      bucket.qty += qty;
+      if (item.isCustomOrder) bucket.customOrderCount += qty;
+      seenSegments.add(segKey);
+    });
+
+    seenSegments.forEach((segKey) => {
+      const bucket = map.get(segKey);
+      if (bucket) bucket.txCount += 1;
+    });
+  });
+
+  const segments = ANALYTICS_SALES_SEGMENTS.map((seg) => {
+    const bucket = map.get(seg.key);
+    bucket.revenue = Math.round(bucket.revenueFloat);
+    return bucket;
+  });
+
+  const totalRevenue = segments.reduce((sum, seg) => sum + seg.revenue, 0);
+  segments.forEach((seg) => {
+    seg.share = totalRevenue > 0 ? (seg.revenue / totalRevenue) * 100 : 0;
+  });
+
+  return { segments, totalRevenue };
+}
+
+function renderSalesContribution(history = [], periodLabel = "bulan ini") {
+  if (els.contributionPeriodLabel) {
+    els.contributionPeriodLabel.textContent = periodLabel.charAt(0).toUpperCase() + periodLabel.slice(1);
+  }
+  if (!els.contributionGrid) return;
+
+  const { segments, totalRevenue } = computeSalesContribution(history);
+
+  if (els.contributionBar) {
+    els.contributionBar.innerHTML = totalRevenue > 0
+      ? segments
+          .filter((seg) => seg.revenue > 0)
+          .map(
+            (seg) =>
+              `<div class="contribution-bar-seg contribution-bar-seg-${seg.tone}" style="width:${seg.share.toFixed(2)}%" title="${escapeHtml(seg.label)}: ${money(seg.revenue)} (${formatContributionPercent(seg.share)})"></div>`,
+          )
+          .join("")
+      : "";
+  }
+
+  els.contributionGrid.innerHTML = segments
+    .map(
+      (seg) => `
+        <article class="contribution-card contribution-card-${seg.tone}">
+          <div class="contribution-card-head">
+            <span class="contribution-card-title">
+              <i class="contribution-dot" aria-hidden="true"></i>
+              ${escapeHtml(seg.label)}
+            </span>
+            <span class="contribution-pct">${formatContributionPercent(seg.share)}</span>
+          </div>
+          <strong>${money(seg.revenue)}</strong>
+          <small>${seg.txCount} transaksi · ${seg.qty} item${seg.key === "kopi_bubuk" && seg.customOrderCount > 0 ? ` (${seg.customOrderCount} custom)` : ""}</small>
+        </article>
+      `,
+    )
+    .join("");
+}
+
 function renderAnalytics() {
   renderAnalyticsControls();
 
@@ -9809,8 +9974,10 @@ function renderAnalytics() {
     if (els.avgDailyRevenue) els.avgDailyRevenue.textContent = placeholderVal;
     if (els.monthTransactions) els.monthTransactions.textContent = placeholderVal;
     if (els.monthItems) els.monthItems.textContent = placeholderVal;
-    // Skeleton rows for bestseller, insight, and ingredient lists
+    // Skeleton rows for bestseller, insight, contribution, and ingredient lists
     const skeletonRows = Array.from({ length: 4 }, () => `<div class="skeleton-row" style="margin-bottom:8px"></div>`).join("");
+    if (els.contributionBar) els.contributionBar.innerHTML = "";
+    if (els.contributionGrid) els.contributionGrid.innerHTML = Array.from({ length: 3 }, () => `<div class="skeleton-row" style="height:88px"></div>`).join("");
     if (els.bestsellerList) els.bestsellerList.innerHTML = skeletonRows;
     if (els.insightList) els.insightList.innerHTML = skeletonRows;
     if (els.ingredientOutList) els.ingredientOutList.innerHTML = skeletonRows;
@@ -9849,6 +10016,8 @@ function renderAnalytics() {
     if (els.avgDailyRevenue) els.avgDailyRevenue.textContent = "-";
     if (els.monthTransactions) els.monthTransactions.textContent = "-";
     if (els.monthItems) els.monthItems.textContent = "-";
+    if (els.contributionBar) els.contributionBar.innerHTML = "";
+    if (els.contributionGrid) els.contributionGrid.innerHTML = `<div class="empty-state analytics-error-state" style="grid-column:1/-1">${escapeHtml(message)}</div>`;
     if (els.bestsellerList) els.bestsellerList.innerHTML = `<div class="empty-state analytics-error-state">${escapeHtml(message)}</div>`;
     if (els.insightList) els.insightList.innerHTML = `<div class="empty-state analytics-error-state">Jangan gunakan angka laporan sampai archive berhasil dimuat.</div>`;
     if (els.ingredientOutList) els.ingredientOutList.innerHTML = `<div class="empty-state analytics-error-state">Data bahan keluar belum dimuat.</div>`;
@@ -9910,6 +10079,7 @@ function renderAnalytics() {
         .join("")
     : `<div class="empty-state">Belum ada best seller di bulan ini.</div>`;
 
+  renderSalesContribution(history, periodLabel);
   renderRevenueChart(history);
   renderDiscountVoucherList();
   renderDiscountAnalytics(discountedTransactions);

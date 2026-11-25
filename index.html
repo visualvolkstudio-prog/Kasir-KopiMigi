@@ -21,7 +21,7 @@
     <link rel="preload" href="assets/phosphor/Phosphor-Fill.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="assets/phosphor.css?v=23" />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300..900;1,9..40,300..900&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=172" />
+    <link rel="stylesheet" href="styles.css?v=173" />
   </head>
   <body>
     <section class="login-screen" id="loginScreen" aria-label="Login kasir">
@@ -980,6 +980,17 @@
             <article class="metric-card owner-analytics-only"><span>Transaksi diskon</span><strong id="monthDiscountCount">0</strong></article>
             <article class="metric-card owner-analytics-only"><span>Pengunjung Landing Page</span><strong id="landingViewCount">—</strong></article>
           </div>
+          <section class="history-panel category-contribution-panel">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Pembagian omset</p>
+                <h3>Kontribusi Penjualan</h3>
+              </div>
+              <span class="contribution-period-badge" id="contributionPeriodLabel">Bulan ini</span>
+            </div>
+            <div class="contribution-bar" id="contributionBar" role="img" aria-label="Proporsi kontribusi penjualan"></div>
+            <div class="contribution-grid" id="contributionGrid"></div>
+          </section>
           <section class="history-panel chart-panel">
             <div class="section-heading">
               <div>
@@ -1894,6 +1905,6 @@
     <div class="toast toast--urgent" id="toastUrgent" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
     <script src="assets/vendor/qrcode-generator.js?v=1"></script>
-    <script src="app.js?v=172"></script>
+    <script src="app.js?v=173"></script>
   </body>
 </html>

@@ -2246,6 +2246,198 @@ input[aria-invalid="true"]:focus {
 
 .chart-panel { margin-bottom: 16px; }
 
+/* ── Kontribusi Penjualan (Minuman / Pastries / Kopi Bubuk & Roastbean) ── */
+.category-contribution-panel {
+  margin-bottom: 16px;
+}
+
+.contribution-period-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.contribution-bar {
+  display: flex;
+  width: 100%;
+  height: 10px;
+  margin-top: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+
+.contribution-bar-seg {
+  height: 100%;
+  min-width: 0;
+  transition: width 0.35s ease;
+}
+
+.contribution-bar-seg-drinks { background: var(--accent, #00349b); }
+.contribution-bar-seg-pastries { background: #d97706; }
+.contribution-bar-seg-beans { background: #0f766e; }
+
+.contribution-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.contribution-card {
+  --seg-color: var(--accent, #00349b);
+  --seg-soft: rgba(0, 52, 155, 0.08);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 13px 14px;
+  background: var(--white);
+  display: grid;
+  gap: 6px;
+  transition: border-color 0.14s, box-shadow 0.14s;
+}
+
+.contribution-card:hover {
+  border-color: color-mix(in srgb, var(--seg-color) 35%, var(--line));
+  box-shadow: var(--shadow-sm);
+}
+
+.contribution-card-drinks {
+  --seg-color: var(--accent, #00349b);
+  --seg-soft: rgba(0, 52, 155, 0.09);
+}
+
+.contribution-card-pastries {
+  --seg-color: #d97706;
+  --seg-soft: rgba(217, 119, 6, 0.11);
+}
+
+.contribution-card-beans {
+  --seg-color: #0f766e;
+  --seg-soft: rgba(15, 118, 110, 0.11);
+}
+
+.contribution-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.contribution-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.contribution-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--seg-color);
+  flex: 0 0 auto;
+}
+
+.contribution-pct {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--seg-soft);
+  color: var(--seg-color);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+
+.contribution-card strong {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-family: var(--font-mono);
+  color: var(--ink);
+}
+
+.contribution-card small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.daily-segment-summary {
+  grid-column: 1 / -1;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 11px 13px;
+  background: var(--soft);
+  display: grid;
+  gap: 7px;
+}
+
+.daily-segment-summary-head {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.daily-segment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  font-size: 12.5px;
+}
+
+.daily-segment-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.daily-segment-row-values {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+}
+
+.daily-segment-row-values small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.daily-segment-row-values strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+@media (max-width: 780px) {
+  .contribution-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 #revenueChart {
   width: 100%;
   margin-top: 12px;
