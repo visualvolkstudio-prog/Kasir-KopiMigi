@@ -9823,10 +9823,10 @@ function analyticsSegmentForItem(item = {}) {
   const category = String(item?.category || "").trim().toLowerCase();
   const name = String(item?.name || "").trim().toLowerCase();
 
-  // 1. Custom Order di kasir (selalu Bean Kopi / Houseblend) atau kategori bean/bubuk/roastbean/kemasan
+  // 1. Custom Order di kasir (selalu Bean Kopi / Houseblend) atau kategori bean/bubuk/roastbean/kemasan/grade/satsetan
   if (
     item?.isCustomOrder ||
-    /\b(bean|roast\s*bean|roastbean|bubuk|powder|kemasan|biji\s*kopi|ground\s*coffee)\b/i.test(category)
+    /\b(beans?|roast\s*beans?|roastbeans?|bubuk|powder|kemasan|biji\s*kopi|ground\s*coffee|grade|satsetan|sasetan|saset|sachet)\b/i.test(category)
   ) {
     return "kopi_bubuk";
   }
@@ -9838,9 +9838,9 @@ function analyticsSegmentForItem(item = {}) {
     return "pastries";
   }
 
-  // 3. Deteksi nama untuk kemasan roastbean / kopi bubuk (termasuk data lama / recovery)
+  // 3. Deteksi nama untuk kemasan roastbean / kopi bubuk / satsetan / grade (termasuk data lama / recovery)
   if (
-    /\b(roast\s*bean|roastbean|kopi\s*bubuk|bubuk|kemasan|house\s*blend|houseblend|biji\s*kopi|beans?)\b/i.test(name) ||
+    /\b(roast\s*beans?|roastbeans?|kopi\s*bubuk|bubuk|kemasan|house\s*blend|houseblend|biji\s*kopi|beans?|satsetan|sasetan|saset|sachet|grade)\b/i.test(name) ||
     /\b\d+\s*(gr|gram|kg|ons)\b/i.test(name)
   ) {
     return "kopi_bubuk";
