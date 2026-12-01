@@ -1,4 +1,4 @@
-const CACHE_NAME = "kasir-migi-v189";
+const CACHE_NAME = "kasir-migi-v190";
 const APP_SHELL = [
   "/app",
   "/pos.html",

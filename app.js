@@ -49,7 +49,15 @@ const storageKeys = {
   attendanceResets: "kasir-migi-attendance-resets",
   marketingHashtags: "kasir-migi-marketing-hashtags",
   menuUpdatedAt: "kopishop-pos-menu-updated-at",
+  closingChecklist: "kasir-migi-closing-checklist",
+  closingChecklistCompletions: "kasir-migi-closing-checklist-completions",
 };
+
+const defaultClosingChecklist = [
+  { id: "chk-bar-clean", label: "Pastikan bar sudah bersih", shift: "Shift 2", enabled: true },
+  { id: "chk-showcase", label: "Pastikan susu & espresso sudah dimasukkan ke showcase kembali", shift: "Shift 2", enabled: true },
+  { id: "chk-cash-drawer", label: "Pastikan drawer cashier sudah dikunci", shift: "Shift 2", enabled: true },
+];
 
 const sessionTtlMs = 10 * 60 * 60 * 1000;
 
@@ -215,6 +223,24 @@ const els = {
   inputDailyCashBtn: document.querySelector("#inputDailyCashBtn"),
   cancelDailyCash: document.querySelector("#cancelDailyCash"),
   dailyCashCancelBtn: document.querySelector("#dailyCashCancelBtn"),
+  closingChecklistModal: document.querySelector("#closingChecklistModal"),
+  closingChecklistModalForm: document.querySelector("#closingChecklistModalForm"),
+  closingChecklistShiftBadge: document.querySelector("#closingChecklistShiftBadge"),
+  closingChecklistTitle: document.querySelector("#closingChecklistTitle"),
+  closingChecklistProgressText: document.querySelector("#closingChecklistProgressText"),
+  closingChecklistProgressPercent: document.querySelector("#closingChecklistProgressPercent"),
+  closingChecklistProgressFill: document.querySelector("#closingChecklistProgressFill"),
+  closingChecklistItems: document.querySelector("#closingChecklistItems"),
+  closeClosingChecklistBtn: document.querySelector("#closeClosingChecklistBtn"),
+  cancelClosingChecklistBtn: document.querySelector("#cancelClosingChecklistBtn"),
+  skipClosingChecklistBtn: document.querySelector("#skipClosingChecklistBtn"),
+  confirmClosingChecklistBtn: document.querySelector("#confirmClosingChecklistBtn"),
+  closingChecklistSettingsList: document.querySelector("#closingChecklistSettingsList"),
+  closingChecklistSettingsForm: document.querySelector("#closingChecklistSettingsForm"),
+  closingChecklistLabelInput: document.querySelector("#closingChecklistLabelInput"),
+  closingChecklistShiftInput: document.querySelector("#closingChecklistShiftInput"),
+  closingChecklistSubmitBtn: document.querySelector("#closingChecklistSubmitBtn"),
+  closingChecklistCancelEditBtn: document.querySelector("#closingChecklistCancelEditBtn"),
   wifiSettingsForm: document.querySelector("#wifiSettingsForm"),
   wifiReceiptEnabled: document.querySelector("#wifiReceiptEnabled"),
   wifiName: document.querySelector("#wifiName"),
@@ -1792,6 +1818,7 @@ function shiftReportText(shift, reportDateValue = dateKey()) {
     `Total Diskon: ${money(discount)}`,
     `Staff Drink: ${staffDrinks.length}`,
     ...(shift === "Shift 2" ? [`Kas Harian untuk Kembalian: ${dailyCash ? money(dailyCash.amount) : "-"}`] : []),
+    ...closingChecklistReportLines(reportDateValue, shift),
   ].join("\n");
 }
 
@@ -1878,15 +1905,27 @@ function closeDailyCashModal() {
 }
 
 function closeActiveShift() {
-  if (currentShiftName() === "Shift 2") {
-    prepareDailyClosingReport(dateKey());
+  const shift = currentShiftName();
+  const reportDateValue = dateKey();
+  if (shift === "Shift 2") {
+    requireClosingChecklist({
+      shift,
+      reportDateValue,
+      actionLabel: "Konfirmasi & Siapkan Laporan",
+      onComplete: () => prepareDailyClosingReport(reportDateValue),
+    });
     return;
   }
   if (!isOwner()) {
     toast("Kas Harian diisi saat menutup Shift 2.");
     return;
   }
-  prepareActiveShiftReport();
+  requireClosingChecklist({
+    shift,
+    reportDateValue,
+    actionLabel: "Konfirmasi & Siapkan Laporan",
+    onComplete: () => prepareActiveShiftReport(),
+  });
 }
 
 function updateEmployeeHeaderState(now = new Date()) {
@@ -2360,6 +2399,7 @@ function getSettingsPayload() {
     employees: getEmployeeRoster(),
     shiftAssignments: getShiftAssignments(),
     attendanceResets: readJson(storageKeys.attendanceResets, []),
+    closingChecklist: getClosingChecklistConfig(),
   };
 }
 
@@ -2445,6 +2485,10 @@ function applyCloudSettings(settings) {
     writeJson(storageKeys.attendanceResets, mergedResets.slice(-100));
     changed = true;
   }
+  if (Array.isArray(settings.closingChecklist)) {
+    saveClosingChecklistConfig(settings.closingChecklist, { dirty: false });
+    changed = true;
+  }
   return changed;
 }
 
@@ -2514,6 +2558,239 @@ function renderWifiReceiptSettings() {
   }
 
   toggleWifiFields();
+}
+
+function normalizeClosingChecklistShift(shift) {
+  if (shift === "Shift 1" || shift === "Shift 2" || shift === "Semua Shift") return shift;
+  return "Shift 2";
+}
+
+function normalizeClosingChecklistItems(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const normalized = [];
+  list.forEach((entry, index) => {
+    const label = String(entry?.label || "").trim().slice(0, 140);
+    if (!label) return;
+    let id = String(entry?.id || "").trim() || `chk-${Date.now()}-${index}`;
+    while (seen.has(id)) id = `${id}-${index}`;
+    seen.add(id);
+    normalized.push({
+      id,
+      label,
+      shift: normalizeClosingChecklistShift(entry?.shift),
+      enabled: entry?.enabled !== false,
+    });
+  });
+  return normalized;
+}
+
+function getClosingChecklistConfig() {
+  const raw = localStorage.getItem(storageKeys.closingChecklist);
+  if (raw === null) {
+    return defaultClosingChecklist.map((item) => ({ ...item }));
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return normalizeClosingChecklistItems(parsed);
+  } catch {
+    // fallback to default if corrupted
+  }
+  return defaultClosingChecklist.map((item) => ({ ...item }));
+}
+
+function saveClosingChecklistConfig(items, { dirty = true } = {}) {
+  const normalized = normalizeClosingChecklistItems(items);
+  writeJson(storageKeys.closingChecklist, normalized);
+  if (dirty) markSettingsDirty();
+  return normalized;
+}
+
+function getActiveClosingChecklist(shift = currentShiftName()) {
+  const targetShift = normalizeShift(shift);
+  return getClosingChecklistConfig().filter(
+    (item) => item.enabled !== false && (item.shift === "Semua Shift" || item.shift === targetShift),
+  );
+}
+
+function getClosingChecklistCompletions() {
+  const data = readJson(storageKeys.closingChecklistCompletions, {});
+  return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+}
+
+function getClosingChecklistCompletion(reportDateValue = dateKey(), shift = currentShiftName()) {
+  const key = `${reportDateValue}:${normalizeShift(shift)}`;
+  return getClosingChecklistCompletions()[key] || null;
+}
+
+function saveClosingChecklistCompletion(reportDateValue, shift, record) {
+  const completions = getClosingChecklistCompletions();
+  const key = `${reportDateValue}:${normalizeShift(shift)}`;
+  completions[key] = {
+    completedAt: new Date().toISOString(),
+    completedBy: activeEmployeeDisplayName() || activeEmployeeName() || (isOwner() ? "Owner" : "Kasir"),
+    skippedByOwner: Boolean(record?.skippedByOwner),
+    itemIds: Array.isArray(record?.itemIds) ? record.itemIds : [],
+    items: Array.isArray(record?.items) ? record.items : [],
+  };
+  const keys = Object.keys(completions).sort();
+  if (keys.length > 60) {
+    keys.slice(0, keys.length - 60).forEach((oldKey) => delete completions[oldKey]);
+  }
+  writeJson(storageKeys.closingChecklistCompletions, completions);
+  return completions[key];
+}
+
+function isClosingChecklistCompleted(reportDateValue = dateKey(), shift = currentShiftName()) {
+  const activeItems = getActiveClosingChecklist(shift);
+  if (!activeItems.length) return true;
+  const record = getClosingChecklistCompletion(reportDateValue, shift);
+  if (!record) return false;
+  if (record.skippedByOwner) return true;
+  const completedIds = new Set(Array.isArray(record.itemIds) ? record.itemIds : []);
+  return activeItems.every((item) => completedIds.has(item.id));
+}
+
+function closingChecklistReportLines(reportDateValue = dateKey(), shift = null) {
+  const shiftsToCheck = shift ? [normalizeShift(shift)] : ["Shift 2", "Shift 1"];
+  const lines = [];
+  shiftsToCheck.forEach((s) => {
+    const record = getClosingChecklistCompletion(reportDateValue, s);
+    if (!record || record.skippedByOwner || !Array.isArray(record.items) || !record.items.length) return;
+    lines.push("", `Checklist Closing (${s}):`, ...record.items.map((label) => `✅ ${label}`));
+  });
+  return lines;
+}
+
+function resetClosingChecklistSettingsForm() {
+  state.editingClosingChecklistId = null;
+  if (els.closingChecklistLabelInput) els.closingChecklistLabelInput.value = "";
+  if (els.closingChecklistShiftInput) els.closingChecklistShiftInput.value = "Shift 2";
+  if (els.closingChecklistSubmitBtn) els.closingChecklistSubmitBtn.textContent = "Tambah Item";
+  els.closingChecklistCancelEditBtn?.classList.add("hidden-field");
+}
+
+function renderClosingChecklistSettings() {
+  if (!els.closingChecklistSettingsList) return;
+  const items = getClosingChecklistConfig();
+  if (!items.length) {
+    els.closingChecklistSettingsList.innerHTML = `<div class="empty-state">Belum ada item checklist. Tambahkan pengingat di bawah untuk mengaktifkan checklist tutup shift.</div>`;
+    return;
+  }
+  els.closingChecklistSettingsList.innerHTML = items
+    .map((item) => {
+      const checkedAttr = item.enabled !== false ? "checked" : "";
+      const disabledClass = item.enabled === false ? " is-disabled" : "";
+      return `
+        <div class="closing-checklist-setting-row${disabledClass}" data-checklist-id="${escapeHtml(item.id)}">
+          <label class="closing-checklist-setting-toggle" title="Aktifkan / nonaktifkan item">
+            <input type="checkbox" data-checklist-action="toggle" data-checklist-id="${escapeHtml(item.id)}" ${checkedAttr} />
+            <span class="closing-checklist-setting-text">
+              <strong>${escapeHtml(item.label)}</strong>
+              <span class="closing-checklist-shift-pill">${escapeHtml(item.shift)}</span>
+            </span>
+          </label>
+          <div class="closing-checklist-setting-actions">
+            <button type="button" class="icon-button compact-icon-btn" data-checklist-action="edit" data-checklist-id="${escapeHtml(item.id)}" title="Edit item" aria-label="Edit item">
+              <i class="ph ph-pencil-simple" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="icon-button compact-icon-btn danger-icon-btn" data-checklist-action="delete" data-checklist-id="${escapeHtml(item.id)}" title="Hapus item" aria-label="Hapus item">
+              <i class="ph ph-trash" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function updateClosingChecklistModalProgress() {
+  if (!els.closingChecklistItems) return;
+  const checkboxes = [...els.closingChecklistItems.querySelectorAll('input[type="checkbox"]')];
+  const total = checkboxes.length;
+  const checked = checkboxes.filter((box) => box.checked).length;
+  const pct = total ? Math.round((checked / total) * 100) : 100;
+
+  checkboxes.forEach((box) => {
+    box.closest(".closing-checklist-item")?.classList.toggle("is-checked", box.checked);
+  });
+
+  if (els.closingChecklistProgressText) {
+    els.closingChecklistProgressText.textContent = `${checked} dari ${total} selesai`;
+  }
+  if (els.closingChecklistProgressPercent) {
+    els.closingChecklistProgressPercent.textContent = `${pct}%`;
+  }
+  if (els.closingChecklistProgressFill) {
+    els.closingChecklistProgressFill.style.width = `${pct}%`;
+  }
+  if (els.confirmClosingChecklistBtn) {
+    els.confirmClosingChecklistBtn.disabled = checked < total;
+  }
+}
+
+function closeClosingChecklistModal() {
+  if (!els.closingChecklistModal) return;
+  els.closingChecklistModal.classList.remove("open");
+  els.closingChecklistModal.setAttribute("aria-hidden", "true");
+  state.pendingClosingChecklist = null;
+}
+
+function openClosingChecklistModal({ shift, reportDateValue, actionLabel, onComplete }) {
+  const activeItems = getActiveClosingChecklist(shift);
+  if (!els.closingChecklistModal || !activeItems.length) {
+    onComplete?.();
+    return;
+  }
+
+  state.pendingClosingChecklist = {
+    shift: normalizeShift(shift),
+    reportDateValue,
+    activeItems,
+    onComplete,
+  };
+
+  if (els.closingChecklistShiftBadge) {
+    els.closingChecklistShiftBadge.textContent = `${normalizeShift(shift)} · Wajib Sebelum Laporan`;
+  }
+  if (els.closingChecklistTitle) {
+    els.closingChecklistTitle.textContent = `Checklist Tutup ${normalizeShift(shift)}`;
+  }
+  if (els.confirmClosingChecklistBtn) {
+    els.confirmClosingChecklistBtn.textContent = actionLabel || "Konfirmasi & Lanjutkan";
+    els.confirmClosingChecklistBtn.disabled = true;
+  }
+  if (els.skipClosingChecklistBtn) {
+    els.skipClosingChecklistBtn.hidden = !isOwner();
+  }
+  if (els.closingChecklistItems) {
+    els.closingChecklistItems.innerHTML = activeItems
+      .map(
+        (item) => `
+          <label class="closing-checklist-item">
+            <input type="checkbox" value="${escapeHtml(item.id)}" />
+            <span class="closing-checklist-check-box" aria-hidden="true">
+              <i class="ph ph-check" aria-hidden="true"></i>
+            </span>
+            <span class="closing-checklist-item-label">${escapeHtml(item.label)}</span>
+          </label>
+        `,
+      )
+      .join("");
+  }
+
+  updateClosingChecklistModalProgress();
+  els.closingChecklistModal.classList.add("open");
+  els.closingChecklistModal.setAttribute("aria-hidden", "false");
+}
+
+function requireClosingChecklist({ shift = currentShiftName(), reportDateValue = dateKey(), actionLabel, onComplete }) {
+  const activeItems = getActiveClosingChecklist(shift);
+  if (!activeItems.length || isClosingChecklistCompleted(reportDateValue, shift)) {
+    onComplete?.();
+    return;
+  }
+  openClosingChecklistModal({ shift, reportDateValue, actionLabel, onComplete });
 }
 
 function canPrintWifiReceipt() {
@@ -9216,6 +9493,7 @@ function dailyReportText(todayTransactions, reportDateValue = selectedDailyDate(
     "",
     "Rincian Orderan per Kategori:",
     ...(orderedCategoryLines.length ? orderedCategoryLines : ["- Belum ada order"]),
+    ...closingChecklistReportLines(reportDateValue),
   ].join("\n");
 }
 
@@ -9332,10 +9610,35 @@ async function copyDailyReport() {
 }
 
 function shareDailyReportToWhatsApp() {
-  const text = els.dailyReportText?.textContent?.trim() || state.reportShareText;
-  if (!text) return toast("Belum ada laporan untuk dibagikan.");
-  openWhatsAppReport(text);
-  if (els.dailyReportShareStatus) els.dailyReportShareStatus.textContent = "Laporan dibuka di WhatsApp";
+  const existingText = els.dailyReportText?.textContent?.trim() || state.reportShareText;
+  if (!existingText) return toast("Belum ada laporan untuk dibagikan.");
+  const reportDateValue = selectedDailyDate() || dateKey();
+  const isToday = reportDateValue === dateKey();
+  const shift = currentShiftName();
+
+  const sendReport = () => {
+    const refreshedText = isToday
+      ? (existingText.startsWith("Laporan Shift")
+          ? shiftReportText(shift, reportDateValue)
+          : dailyReportText(dayTransactions(reportDateValue), reportDateValue))
+      : existingText;
+    state.reportShareText = refreshedText;
+    if (els.dailyReportText) els.dailyReportText.textContent = refreshedText;
+    openWhatsAppReport(refreshedText);
+    if (els.dailyReportShareStatus) els.dailyReportShareStatus.textContent = "Laporan dibuka di WhatsApp";
+  };
+
+  if (!isToday) {
+    sendReport();
+    return;
+  }
+
+  requireClosingChecklist({
+    shift,
+    reportDateValue,
+    actionLabel: "Konfirmasi & Kirim ke WA",
+    onComplete: sendReport,
+  });
 }
 
 function pdfEscape(value = "") {
@@ -10751,6 +11054,7 @@ function renderAll() {
   drawBoothCanvas();
   syncCfExpenseNoteField();
   renderWifiReceiptSettings();
+  renderClosingChecklistSettings();
   renderPendingSync();
   renderEmployeeRolesControls();
   renderStaffView();
@@ -11611,6 +11915,150 @@ els.btnEditWifi?.addEventListener("click", () => {
   state.wifiEditing = true;
   toggleWifiFields();
   els.wifiName.focus();
+});
+
+async function persistClosingChecklistChanges(successMessage) {
+  renderClosingChecklistSettings();
+  try {
+    await syncSettingsToCloud({ force: true });
+    if (successMessage) toast(successMessage);
+  } catch {
+    toast("Checklist tersimpan lokal dan akan disinkronkan saat online.");
+  }
+}
+
+els.closingChecklistSettingsForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!isOwner()) return toast("Pengaturan checklist hanya untuk Owner.");
+  const label = String(els.closingChecklistLabelInput?.value || "").trim().slice(0, 140);
+  const shift = normalizeClosingChecklistShift(els.closingChecklistShiftInput?.value);
+  if (!label) {
+    toast("Isi teks pengingat terlebih dahulu.");
+    els.closingChecklistLabelInput?.focus();
+    return;
+  }
+  const items = getClosingChecklistConfig();
+  const editingId = state.editingClosingChecklistId;
+  if (editingId) {
+    const next = items.map((item) => (item.id === editingId ? { ...item, label, shift } : item));
+    saveClosingChecklistConfig(next);
+    resetClosingChecklistSettingsForm();
+    await persistClosingChecklistChanges("Item checklist diperbarui.");
+  } else {
+    items.push({
+      id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      label,
+      shift,
+      enabled: true,
+    });
+    saveClosingChecklistConfig(items);
+    resetClosingChecklistSettingsForm();
+    await persistClosingChecklistChanges("Item checklist ditambahkan.");
+  }
+});
+
+els.closingChecklistCancelEditBtn?.addEventListener("click", () => {
+  resetClosingChecklistSettingsForm();
+});
+
+els.closingChecklistSettingsList?.addEventListener("change", async (event) => {
+  const checkbox = event.target.closest('input[data-checklist-action="toggle"]');
+  if (!checkbox) return;
+  if (!isOwner()) {
+    renderClosingChecklistSettings();
+    return toast("Pengaturan checklist hanya untuk Owner.");
+  }
+  const id = checkbox.dataset.checklistId;
+  const items = getClosingChecklistConfig().map((item) =>
+    item.id === id ? { ...item, enabled: checkbox.checked } : item,
+  );
+  saveClosingChecklistConfig(items);
+  await persistClosingChecklistChanges(checkbox.checked ? "Item checklist diaktifkan." : "Item checklist dinonaktifkan.");
+});
+
+els.closingChecklistSettingsList?.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-checklist-action]");
+  if (!button) return;
+  if (!isOwner()) return toast("Pengaturan checklist hanya untuk Owner.");
+  const action = button.dataset.checklistAction;
+  const id = button.dataset.checklistId;
+  const items = getClosingChecklistConfig();
+
+  if (action === "edit") {
+    const target = items.find((item) => item.id === id);
+    if (!target) return;
+    state.editingClosingChecklistId = target.id;
+    if (els.closingChecklistLabelInput) {
+      els.closingChecklistLabelInput.value = target.label;
+      els.closingChecklistLabelInput.focus();
+    }
+    if (els.closingChecklistShiftInput) {
+      els.closingChecklistShiftInput.value = normalizeClosingChecklistShift(target.shift);
+    }
+    if (els.closingChecklistSubmitBtn) {
+      els.closingChecklistSubmitBtn.textContent = "Simpan Perubahan";
+    }
+    els.closingChecklistCancelEditBtn?.classList.remove("hidden-field");
+    return;
+  }
+
+  if (action === "delete") {
+    const next = items.filter((item) => item.id !== id);
+    saveClosingChecklistConfig(next);
+    if (state.editingClosingChecklistId === id) {
+      resetClosingChecklistSettingsForm();
+    }
+    await persistClosingChecklistChanges("Item checklist dihapus.");
+  }
+});
+
+els.closingChecklistItems?.addEventListener("change", updateClosingChecklistModalProgress);
+els.closeClosingChecklistBtn?.addEventListener("click", closeClosingChecklistModal);
+els.cancelClosingChecklistBtn?.addEventListener("click", closeClosingChecklistModal);
+
+els.closingChecklistModal?.addEventListener("click", (event) => {
+  if (event.target === els.closingChecklistModal) {
+    closeClosingChecklistModal();
+  }
+});
+
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && els.closingChecklistModal?.classList.contains("open")) {
+    closeClosingChecklistModal();
+  }
+});
+
+els.skipClosingChecklistBtn?.addEventListener("click", () => {
+  if (!isOwner()) return;
+  const pending = state.pendingClosingChecklist;
+  if (!pending) return closeClosingChecklistModal();
+  saveClosingChecklistCompletion(pending.reportDateValue, pending.shift, {
+    skippedByOwner: true,
+    itemIds: [],
+    items: [],
+  });
+  const callback = pending.onComplete;
+  closeClosingChecklistModal();
+  callback?.();
+});
+
+els.closingChecklistModalForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const pending = state.pendingClosingChecklist;
+  if (!pending) return closeClosingChecklistModal();
+  const checkboxes = [...(els.closingChecklistItems?.querySelectorAll('input[type="checkbox"]') || [])];
+  if (!checkboxes.length || checkboxes.some((box) => !box.checked)) {
+    toast("Centang semua poin checklist terlebih dahulu.");
+    return;
+  }
+  saveClosingChecklistCompletion(pending.reportDateValue, pending.shift, {
+    skippedByOwner: false,
+    itemIds: pending.activeItems.map((item) => item.id),
+    items: pending.activeItems.map((item) => item.label),
+  });
+  const callback = pending.onComplete;
+  closeClosingChecklistModal();
+  callback?.();
 });
 window.addEventListener("online", updateConnectionStatus);
 window.addEventListener("offline", updateConnectionStatus);

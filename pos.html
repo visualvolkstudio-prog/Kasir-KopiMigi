@@ -21,7 +21,7 @@
     <link rel="preload" href="assets/phosphor/Phosphor-Fill.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="assets/phosphor.css?v=23" />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300..900;1,9..40,300..900&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=174" />
+    <link rel="stylesheet" href="styles.css?v=175" />
   </head>
   <body>
     <section class="login-screen" id="loginScreen" aria-label="Login kasir">
@@ -385,6 +385,40 @@
         <div class="modal-actions">
           <button class="secondary-button" id="dailyCashCancelBtn" type="button">Batal</button>
           <button class="primary-button" type="submit">Simpan Kas Harian</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="order-modal closing-checklist-modal" id="closingChecklistModal" aria-label="Checklist tutup shift" aria-hidden="true">
+      <form class="order-card confirm-card closing-checklist-card" id="closingChecklistModalForm">
+        <div class="modal-head">
+          <div>
+            <p class="eyebrow" id="closingChecklistShiftBadge">Shift 2 · Wajib Sebelum Laporan</p>
+            <h2 id="closingChecklistTitle">Checklist Tutup Shift</h2>
+          </div>
+          <button class="icon-button modal-close" id="closeClosingChecklistBtn" type="button" title="Tutup checklist">
+            <i class="ph ph-x" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="confirm-body closing-checklist-body">
+          <p class="closing-checklist-intro">Pastikan semua poin di bawah ini sudah dikerjakan sebelum melanjutkan laporan shift.</p>
+          <div class="closing-checklist-progress">
+            <div class="closing-checklist-progress-meta">
+              <span id="closingChecklistProgressText">0 dari 0 selesai</span>
+              <strong id="closingChecklistProgressPercent">0%</strong>
+            </div>
+            <div class="closing-checklist-progress-track" aria-hidden="true">
+              <div class="closing-checklist-progress-fill" id="closingChecklistProgressFill" style="width: 0%;"></div>
+            </div>
+          </div>
+          <div class="closing-checklist-items" id="closingChecklistItems" role="group" aria-label="Daftar checklist tutup shift"></div>
+        </div>
+        <div class="modal-actions closing-checklist-actions">
+          <div class="closing-checklist-actions-left">
+            <button class="secondary-button" id="cancelClosingChecklistBtn" type="button">Batal</button>
+            <button class="secondary-button owner-only closing-checklist-skip-btn" id="skipClosingChecklistBtn" type="button" hidden>Lewati (Owner)</button>
+          </div>
+          <button class="primary-button" id="confirmClosingChecklistBtn" type="submit" disabled>Konfirmasi &amp; Lanjutkan</button>
         </div>
       </form>
     </section>
@@ -1295,6 +1329,36 @@
                 </div>
               </form>
             </section>
+            <section class="settings-panel owner-analytics-only" id="closingChecklistSettingsPanel">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">SOP Operasional</p>
+                  <h3>Checklist Tutup Shift</h3>
+                </div>
+              </div>
+              <p class="settings-note" style="margin-bottom: 12px;">Daftar pengingat wajib yang harus dicentang kasir sebelum menyiapkan laporan shift atau mengirim laporan ke WhatsApp.</p>
+              <div class="closing-checklist-settings-list" id="closingChecklistSettingsList"></div>
+              <form class="closing-checklist-settings-form" id="closingChecklistSettingsForm">
+                <label>
+                  Teks pengingat
+                  <input id="closingChecklistLabelInput" type="text" maxlength="140" autocomplete="off" placeholder="Contoh: Pastikan mesin espresso sudah dimatikan" required />
+                </label>
+                <div class="closing-checklist-form-row">
+                  <label>
+                    Berlaku untuk
+                    <select id="closingChecklistShiftInput">
+                      <option value="Shift 2">Shift 2</option>
+                      <option value="Shift 1">Shift 1</option>
+                      <option value="Semua Shift">Semua Shift</option>
+                    </select>
+                  </label>
+                  <div class="closing-checklist-form-actions">
+                    <button class="secondary-button compact hidden-field" id="closingChecklistCancelEditBtn" type="button">Batal</button>
+                    <button class="primary-button compact" id="closingChecklistSubmitBtn" type="submit">Tambah Item</button>
+                  </div>
+                </div>
+              </form>
+            </section>
             <section class="settings-panel owner-analytics-only">
               <div class="section-heading">
                 <div>
@@ -1384,7 +1448,7 @@
               </div>
               <div class="app-version-row">
                 <span>Versi aplikasi</span>
-                <strong>39</strong>
+                <strong>40</strong>
               </div>
             </section>
           </div>
@@ -1780,6 +1844,6 @@
     <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
     <div class="toast toast--urgent" id="toastUrgent" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
-    <script src="app.js?v=174"></script>
+    <script src="app.js?v=175"></script>
   </body>
 </html>
