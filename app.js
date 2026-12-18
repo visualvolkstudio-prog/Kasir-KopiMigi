@@ -51,6 +51,7 @@ const storageKeys = {
   menuUpdatedAt: "kopishop-pos-menu-updated-at",
   closingChecklist: "kasir-migi-closing-checklist",
   closingChecklistCompletions: "kasir-migi-closing-checklist-completions",
+  onlineCustomerPhones: "kasir-migi-online-customer-phones",
 };
 
 const defaultClosingChecklist = [
@@ -94,9 +95,13 @@ const state = {
   pendingDiscountVoucherId: "",
   orderChannel: "Kasir",
   orderStatus: "unpaid",
+  selectedDraftIds: [],
+  batchPayment: "Tunai",
   paidOrderCategory: "Semua",
   chartRange: "daily",
   activeDraftId: "",
+  payingDraftMode: false,
+  activeInvoicePreview: null,
   pendingBoothCode: "",
   boothPhotos: [],
   boothStream: null,
@@ -197,6 +202,20 @@ const els = {
   orderTableNumber: document.querySelector("#orderTableNumber"),
   orderShift: document.querySelector("#orderShift"),
   orderChannels: document.querySelector("#orderChannels"),
+  onlineOrderFields: document.querySelector("#onlineOrderFields"),
+  onlineCustomerPhone: document.querySelector("#onlineCustomerPhone"),
+  onlineShippingAddress: document.querySelector("#onlineShippingAddress"),
+  onlineShippingFee: document.querySelector("#onlineShippingFee"),
+  invoicePreviewModal: document.querySelector("#invoicePreviewModal"),
+  invoicePreviewTitle: document.querySelector("#invoicePreviewTitle"),
+  invoicePreviewImage: document.querySelector("#invoicePreviewImage"),
+  invoiceCaptionText: document.querySelector("#invoiceCaptionText"),
+  copyInvoiceCaptionBtn: document.querySelector("#copyInvoiceCaptionBtn"),
+  invoicePreviewStatus: document.querySelector("#invoicePreviewStatus"),
+  closeInvoicePreview: document.querySelector("#closeInvoicePreview"),
+  downloadInvoiceBtn: document.querySelector("#downloadInvoiceBtn"),
+  shareInvoiceBtn: document.querySelector("#shareInvoiceBtn"),
+  shareInvoiceLabel: document.querySelector("#shareInvoiceLabel"),
   cancelOrderModal: document.querySelector("#cancelOrderModal"),
   todayLabel: document.querySelector("#todayLabel"),
   clockLabel: document.querySelector("#clockLabel"),
@@ -411,6 +430,10 @@ const els = {
   discountLine: document.querySelector("#discountLine"),
   discountTotal: document.querySelector("#discountTotal"),
   grandTotal: document.querySelector("#grandTotal"),
+  shippingLine: document.querySelector("#shippingLine"),
+  shippingFeeTotal: document.querySelector("#shippingFeeTotal"),
+  invoiceGrandLine: document.querySelector("#invoiceGrandLine"),
+  invoiceGrandTotal: document.querySelector("#invoiceGrandTotal"),
   cartSubtotal: document.querySelector("#cartSubtotal"),
   cartGrandTotal: document.querySelector("#cartGrandTotal"),
   orderTypeTabs: document.querySelector("#orderTypeTabs"),
@@ -432,8 +455,10 @@ const els = {
   voucherNote: document.querySelector("#voucherNote"),
   discountVoucherList: document.querySelector("#discountVoucherList"),
   paidAmountLabel: document.querySelector("#paidAmountLabel"),
+  paidAmountWrap: document.querySelector("#paidAmountWrap"),
   paidAmount: document.querySelector("#paidAmount"),
   quickCashRow: document.querySelector("#quickCashRow"),
+  changeLine: document.querySelector("#changeLine"),
   changeDue: document.querySelector("#changeDue"),
   clearCart: document.querySelector("#clearCart"),
   clearCartPanel: document.querySelector("#clearCartPanel"),
@@ -459,6 +484,30 @@ const els = {
   dailyReportShareStatus: document.querySelector("#dailyReportShareStatus"),
   orderStatusTabs: document.querySelector("#orderStatusTabs"),
   orderList: document.querySelector("#orderList"),
+  batchPayBar: document.querySelector("#batchPayBar"),
+  batchSelectAllBtn: document.querySelector("#batchSelectAllBtn"),
+  batchPaySummary: document.querySelector("#batchPaySummary"),
+  batchClearSelectionBtn: document.querySelector("#batchClearSelectionBtn"),
+  openBatchPayModalBtn: document.querySelector("#openBatchPayModalBtn"),
+  batchPayModal: document.querySelector("#batchPayModal"),
+  batchPayForm: document.querySelector("#batchPayForm"),
+  cancelBatchPayModal: document.querySelector("#cancelBatchPayModal"),
+  closeBatchPayBtn: document.querySelector("#closeBatchPayBtn"),
+  submitBatchPayBtn: document.querySelector("#submitBatchPayBtn"),
+  batchModalOrdersHeading: document.querySelector("#batchModalOrdersHeading"),
+  batchModalOrderList: document.querySelector("#batchModalOrderList"),
+  batchSubtotal: document.querySelector("#batchSubtotal"),
+  batchDiscountLine: document.querySelector("#batchDiscountLine"),
+  batchDiscountTotal: document.querySelector("#batchDiscountTotal"),
+  batchGrandTotal: document.querySelector("#batchGrandTotal"),
+  batchPaymentMethods: document.querySelector("#batchPaymentMethods"),
+  batchPaidAmountLabel: document.querySelector("#batchPaidAmountLabel"),
+  batchPaidAmount: document.querySelector("#batchPaidAmount"),
+  batchPaidAmountPreview: document.querySelector("#batchPaidAmountPreview"),
+  batchQuickCashRow: document.querySelector("#batchQuickCashRow"),
+  batchChangeDue: document.querySelector("#batchChangeDue"),
+  batchWifiLine: document.querySelector("#batchWifiLine"),
+  batchWifiReceipt: document.querySelector("#batchWifiReceipt"),
   unpaidOrderCount: document.querySelector("#unpaidOrderCount"),
   kitchenOrderCount: document.querySelector("#kitchenOrderCount"),
   paidOrderCount: document.querySelector("#paidOrderCount"),
@@ -707,6 +756,7 @@ function onlineChannelSuffix(channel) {
   if (channel === "GoFood") return "-G";
   if (channel === "GrabFood") return "-GB";
   if (channel === "ShopeeFood") return "-S";
+  if (channel === "Online") return "-W";
   return isOnlineChannel(channel) ? "-O" : "";
 }
 
@@ -774,7 +824,7 @@ function dutyRoleLabel(value = currentDutyRole()) {
 }
 
 function orderSequenceFromId(id, prefix) {
-  const match = String(id || "").match(new RegExp(`^${prefix}-(\\d+)(?:-O|-G|-GB|-S)?$`));
+  const match = String(id || "").match(new RegExp(`^${prefix}-(\\d+)(?:-O|-G|-GB|-S|-W)?$`));
   return match ? Number(match[1]) : 0;
 }
 
@@ -833,7 +883,7 @@ function transactionReportYear(transaction = {}) {
 
 function receiptTableLabel(transaction, displayCode) {
   const value = String(transaction?.table || "").trim();
-  if (!value || value === transaction?.id || /^[A-Z]+-\d{3}(?:-O|-G|-GB|-S)?$/.test(value)) return displayCode;
+  if (!value || value === transaction?.id || /^[A-Z]+-\d{3}(?:-O|-G|-GB|-S|-W)?$/.test(value)) return displayCode;
   return value;
 }
 
@@ -1826,6 +1876,710 @@ function openWhatsAppReport(text) {
   window.open(`https://wa.me/?text=${encodeURIComponent(["*Kopi Migi*", "", text].join("\n"))}`, "_blank", "noopener");
 }
 
+// ================================================================
+//  PENJUALAN ONLINE (WA) + INVOICE PNG QRIS
+// ================================================================
+
+function isOnlineInvoiceTransaction(transaction) {
+  return Boolean(transaction && transaction.channel === "Online");
+}
+
+function isOnlineInvoiceCreateMode() {
+  return state.orderChannel === "Online" && !state.payingDraftMode && state.orderType !== "staff_drink";
+}
+
+function onlineInvoiceTotal(transaction = {}) {
+  const shippingFee = Math.max(0, Number(transaction?.shippingFee || 0));
+  return Number(transaction?.grandTotal || 0) + shippingFee;
+}
+
+function normalizeWhatsappPhone(raw = "") {
+  const digits = String(raw || "").replace(/\D+/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0")) return `62${digits.slice(1)}`;
+  if (digits.startsWith("8")) return `62${digits}`;
+  return digits;
+}
+
+function getOnlineCustomerPhones() {
+  const stored = readJson(storageKeys.onlineCustomerPhones, {});
+  return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+}
+
+function rememberOnlineCustomerPhone(customerName, phone) {
+  const cleanName = String(customerName || "").trim();
+  const cleanPhone = String(phone || "").trim();
+  const lowerName = cleanName.toLowerCase();
+  if (!cleanPhone || !lowerName || lowerName === "teman migi" || lowerName === "walk-in") return;
+  const map = getOnlineCustomerPhones();
+  map[lowerName] = {
+    name: cleanName,
+    phone: cleanPhone,
+    updatedAt: new Date().toISOString(),
+  };
+  const trimmed = Object.fromEntries(
+    Object.entries(map)
+      .sort((a, b) => (Date.parse(b[1]?.updatedAt || "") || 0) - (Date.parse(a[1]?.updatedAt || "") || 0))
+      .slice(0, 500),
+  );
+  writeJson(storageKeys.onlineCustomerPhones, trimmed);
+  markSettingsDirty();
+}
+
+function lookupOnlineCustomerPhone(customerName = "") {
+  const lowerName = String(customerName || "").trim().toLowerCase();
+  if (!lowerName || lowerName === "teman migi" || lowerName === "walk-in") return "";
+  return String(getOnlineCustomerPhones()[lowerName]?.phone || "");
+}
+
+function setOnlineOrderFieldValues(data = {}) {
+  if (els.onlineCustomerPhone) els.onlineCustomerPhone.value = String(data?.customerPhone || "").trim();
+  if (els.onlineShippingAddress) els.onlineShippingAddress.value = String(data?.shippingAddress || "").trim();
+  if (els.onlineShippingFee) {
+    const fee = Number(data?.shippingFee || 0);
+    els.onlineShippingFee.value = fee > 0 ? String(fee) : "";
+  }
+}
+
+function onlineOrderDetails(existingDraft = null) {
+  if (state.orderChannel !== "Online") return {};
+  const customerPhone = String(els.onlineCustomerPhone?.value || "").trim();
+  const shippingAddress = String(els.onlineShippingAddress?.value || "").trim();
+  const rawFee = Number(els.onlineShippingFee?.value || 0);
+  const shippingFee = Number.isFinite(rawFee) && rawFee > 0 ? Math.round(rawFee) : 0;
+  return {
+    customerPhone,
+    shippingAddress,
+    shippingFee,
+    ...(existingDraft?.invoiceSentAt ? { invoiceSentAt: existingDraft.invoiceSentAt } : {}),
+    ...(Number(existingDraft?.reminderCount || 0) > 0 ? { reminderCount: Number(existingDraft.reminderCount) } : {}),
+  };
+}
+
+function syncOnlineOrderFields() {
+  const isOnlineOrder = state.orderChannel === "Online";
+  const createMode = isOnlineInvoiceCreateMode();
+  if (els.onlineOrderFields) els.onlineOrderFields.hidden = !createMode;
+  if (createMode && !state.activeDraftId && els.onlineCustomerPhone && !els.onlineCustomerPhone.value.trim()) {
+    const name = els.orderCustomerName?.value || els.customerName?.value || "";
+    const remembered = lookupOnlineCustomerPhone(name);
+    if (remembered) els.onlineCustomerPhone.value = remembered;
+  }
+
+  if (createMode) {
+    if (els.paymentMethods) els.paymentMethods.hidden = true;
+    if (els.paidAmountWrap) els.paidAmountWrap.hidden = true;
+    if (els.quickCashRow) els.quickCashRow.hidden = true;
+    if (els.changeLine) els.changeLine.hidden = true;
+    if (els.checkoutWifiLine) els.checkoutWifiLine.hidden = true;
+    els.paidAmount?.removeAttribute("aria-invalid");
+  } else {
+    if (els.paidAmountWrap) els.paidAmountWrap.hidden = false;
+    if (els.changeLine) els.changeLine.hidden = false;
+    syncCheckoutWifiOption({ reset: false });
+  }
+
+  if (els.billOrderBtn) els.billOrderBtn.hidden = createMode;
+  if (!state.orderProcessing) {
+    const submitButton = els.orderForm?.querySelector('button[type="submit"]');
+    if (submitButton) {
+      submitButton.textContent = createMode
+        ? (state.activeDraftId ? "Update & Buat Invoice" : "Buat Invoice")
+        : (submitButton.dataset.idleText || "Bayar & Cetak");
+    }
+  }
+
+  const rawFee = isOnlineOrder ? Number(els.onlineShippingFee?.value || 0) : 0;
+  const shippingFee = Number.isFinite(rawFee) && rawFee > 0 ? Math.round(rawFee) : 0;
+  const showShipping = isOnlineOrder && shippingFee > 0;
+  if (els.shippingLine) els.shippingLine.hidden = !showShipping;
+  if (els.shippingFeeTotal) els.shippingFeeTotal.textContent = money(shippingFee);
+  if (els.invoiceGrandLine) els.invoiceGrandLine.hidden = !showShipping;
+  if (els.invoiceGrandTotal) els.invoiceGrandTotal.textContent = money(totals().grandTotal + shippingFee);
+}
+
+function onlineOrderMetaHtml(transaction = {}) {
+  const parts = [];
+  const shippingFee = Math.max(0, Number(transaction?.shippingFee || 0));
+  if (shippingFee > 0) {
+    parts.push(`Ongkir ${money(shippingFee)} · Total tagihan <strong>${money(onlineInvoiceTotal(transaction))}</strong>`);
+  }
+  if (transaction.customerPhone) {
+    parts.push(`HP/WA: ${escapeHtml(transaction.customerPhone)}`);
+  }
+  if (transaction.shippingAddress) {
+    parts.push(`Alamat: ${escapeHtml(transaction.shippingAddress)}`);
+  }
+  const badges = [];
+  if (transaction.invoiceSentAt) {
+    const sentTime = new Date(transaction.invoiceSentAt).toLocaleString("id-ID", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const reminderText = Number(transaction.reminderCount || 0) > 0 ? ` · Pengingat ${Number(transaction.reminderCount)}x` : "";
+    badges.push(`<span class="invoice-sent-badge"><i class="ph ph-check" aria-hidden="true"></i> Invoice terkirim ${escapeHtml(sentTime)}${escapeHtml(reminderText)}</span>`);
+  }
+  if (!parts.length && !badges.length) return "";
+  return [
+    parts.length ? `<p class="online-order-meta">${parts.join(" · ")}</p>` : "",
+    badges.length ? `<p class="online-order-meta">${badges.join(" ")}</p>` : "",
+  ].join("");
+}
+
+function loadInvoiceImageAsset(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Gagal memuat gambar: ${src}`));
+    img.src = src;
+  });
+}
+
+function wrapCanvasText(ctx, text, maxWidth) {
+  const rawLines = String(text || "").split(/\r?\n/);
+  const lines = [];
+  rawLines.forEach((rawLine) => {
+    const words = rawLine.trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return;
+    let current = "";
+    words.forEach((word) => {
+      const candidate = current ? `${current} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+        return;
+      }
+      if (current) lines.push(current);
+      if (ctx.measureText(word).width <= maxWidth) {
+        current = word;
+        return;
+      }
+      // Split kata yang terlalu panjang agar tidak melewati batas
+      let chunk = "";
+      for (const ch of word) {
+        if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+          lines.push(chunk);
+          chunk = ch;
+        } else {
+          chunk += ch;
+        }
+      }
+      current = chunk;
+    });
+    if (current) lines.push(current);
+  });
+  return lines;
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(x, y, w, h, radius);
+  } else {
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+  }
+  ctx.closePath();
+}
+
+async function generateOnlineInvoiceImage(transaction) {
+  const [qrisImg, logoImg] = await Promise.all([
+    loadInvoiceImageAsset("/assets/qris-migi.jpg"),
+    loadInvoiceImageAsset("/assets/logo-miginew-transparent.png").catch(() => null),
+  ]);
+
+  const width = 760;
+  const padX = 44;
+  const contentW = width - padX * 2;
+  const measureCanvas = document.createElement("canvas");
+  const mCtx = measureCanvas.getContext("2d");
+
+  const orderCode = String(transaction?.orderCode || transaction?.id || "-");
+  const dateLabel = new Date(transaction?.createdAt || Date.now()).toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const customerName = String(transaction?.customer || "Teman Migi").trim() || "Teman Migi";
+  const customerPhone = String(transaction?.customerPhone || "").trim();
+  const shippingAddress = String(transaction?.shippingAddress || "").trim();
+
+  mCtx.font = "500 20px 'DM Sans', system-ui, sans-serif";
+  const addressLines = shippingAddress ? wrapCanvasText(mCtx, `Alamat: ${shippingAddress}`, contentW) : [];
+
+  const mergedItems = mergeLineItems(transaction?.items || []);
+  const itemLayouts = mergedItems.map((item) => {
+    mCtx.font = "700 21px 'DM Sans', system-ui, sans-serif";
+    const nameLines = wrapCanvasText(mCtx, item.name || "Item", 390);
+    mCtx.font = "500 17px 'DM Sans', system-ui, sans-serif";
+    const noteLines = item.notes ? wrapCanvasText(mCtx, `Catatan: ${item.notes}`, 390) : [];
+    const blockHeight = Math.max(58, nameLines.length * 26 + 24 + (noteLines.length ? noteLines.length * 22 + 4 : 0) + 14);
+    return { item, nameLines, noteLines, blockHeight };
+  });
+
+  const subtotal = Number(transaction?.subtotal ?? transaction?.originalTotal ?? transaction?.grandTotal ?? 0);
+  const discountTotal = Math.max(0, Number(transaction?.discountTotal || 0));
+  const shippingFee = Math.max(0, Number(transaction?.shippingFee || 0));
+  const invoiceTotal = onlineInvoiceTotal(transaction);
+
+  const headerH = 128;
+  const customerH = 68 + (customerPhone ? 28 : 0) + addressLines.length * 26 + 20;
+  const tableHeaderH = 42;
+  const itemsH = itemLayouts.reduce((sum, entry) => sum + entry.blockHeight, 0) || 64;
+  const summaryRows = 1 + (discountTotal > 0 ? 1 : 0) + (shippingFee > 0 ? 1 : 0);
+  const summaryH = summaryRows * 32 + 78;
+  const qrisCardH = 524;
+  const footerH = 68;
+  const totalHeight = 12 + headerH + customerH + tableHeaderH + itemsH + summaryH + qrisCardH + footerH + 24;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = totalHeight;
+  const ctx = canvas.getContext("2d");
+
+  // White background
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, totalHeight);
+
+  // Top brand strip
+  ctx.fillStyle = "#00349b";
+  ctx.fillRect(0, 0, width, 12);
+
+  let y = 40;
+  // Header: Logo + Brand on left, INVOICE badge + code + date on right
+  if (logoImg) {
+    ctx.drawImage(logoImg, padX, y, 64, 64);
+  }
+  const brandX = logoImg ? padX + 80 : padX;
+  ctx.fillStyle = "#121424";
+  ctx.font = "800 30px 'DM Sans', system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("KOPI MIGI", brandX, y + 42);
+
+  // INVOICE pill
+  const badgeW = 132;
+  const badgeH = 34;
+  drawRoundedRect(ctx, width - padX - badgeW, y, badgeW, badgeH, 17);
+  ctx.fillStyle = "#e7f8ee";
+  ctx.fill();
+  ctx.fillStyle = "#0f6b39";
+  ctx.font = "800 17px 'DM Sans', system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("INVOICE", width - padX - badgeW / 2, y + 23);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#121424";
+  ctx.font = "700 20px 'DM Mono', ui-monospace, monospace";
+  ctx.fillText(orderCode, width - padX, y + 60);
+  ctx.fillStyle = "#707692";
+  ctx.font = "500 17px 'DM Sans', system-ui, sans-serif";
+  ctx.fillText(dateLabel, width - padX, y + 84);
+
+  y += headerH - 22;
+  ctx.strokeStyle = "#e6e1f1";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(padX, y);
+  ctx.lineTo(width - padX, y);
+  ctx.stroke();
+
+  // Customer info
+  y += 28;
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#707692";
+  ctx.font = "700 15px 'DM Sans', system-ui, sans-serif";
+  ctx.fillText("KEPADA", padX, y);
+  y += 28;
+  ctx.fillStyle = "#121424";
+  ctx.font = "800 24px 'DM Sans', system-ui, sans-serif";
+  ctx.fillText(customerName, padX, y);
+  y += 28;
+  if (customerPhone) {
+    ctx.fillStyle = "#0f6b39";
+    ctx.font = "600 19px 'DM Sans', system-ui, sans-serif";
+    ctx.fillText(`HP/WA: ${customerPhone}`, padX, y);
+    y += 28;
+  }
+  if (addressLines.length) {
+    ctx.fillStyle = "#3f445c";
+    ctx.font = "500 20px 'DM Sans', system-ui, sans-serif";
+    addressLines.forEach((line) => {
+      ctx.fillText(line, padX, y);
+      y += 26;
+    });
+  }
+  y += 14;
+
+  // Items table header
+  drawRoundedRect(ctx, padX, y, contentW, tableHeaderH, 8);
+  ctx.fillStyle = "#f4f6fb";
+  ctx.fill();
+  ctx.fillStyle = "#525872";
+  ctx.font = "700 16px 'DM Sans', system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("PESANAN", padX + 14, y + 27);
+  ctx.textAlign = "center";
+  ctx.fillText("QTY", padX + 455, y + 27);
+  ctx.textAlign = "right";
+  ctx.fillText("JUMLAH", width - padX - 14, y + 27);
+  y += tableHeaderH;
+
+  // Items rows
+  if (!itemLayouts.length) {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#707692";
+    ctx.font = "500 19px 'DM Sans', system-ui, sans-serif";
+    ctx.fillText("Tidak ada item", padX + 14, y + 36);
+    y += 64;
+  } else {
+    itemLayouts.forEach(({ item, nameLines, noteLines, blockHeight }, idx) => {
+      let iy = y + 28;
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#121424";
+      ctx.font = "700 21px 'DM Sans', system-ui, sans-serif";
+      nameLines.forEach((line) => {
+        ctx.fillText(line, padX + 14, iy);
+        iy += 26;
+      });
+      ctx.fillStyle = "#707692";
+      ctx.font = "500 17px 'DM Sans', system-ui, sans-serif";
+      ctx.fillText(`@ ${money(item.price)}`, padX + 14, iy);
+      iy += 22;
+      if (noteLines.length) {
+        ctx.fillStyle = "#0b4db3";
+        noteLines.forEach((line) => {
+          ctx.fillText(line, padX + 14, iy);
+          iy += 22;
+        });
+      }
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#121424";
+      ctx.font = "700 21px 'DM Sans', system-ui, sans-serif";
+      ctx.fillText(`${item.qty}x`, padX + 455, y + 30);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#121424";
+      ctx.font = "700 21px 'DM Sans', system-ui, sans-serif";
+      ctx.fillText(money(Number(item.price || 0) * Number(item.qty || 0)), width - padX - 14, y + 30);
+
+      y += blockHeight;
+      if (idx < itemLayouts.length - 1) {
+        ctx.strokeStyle = "#f0edf7";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padX + 10, y);
+        ctx.lineTo(width - padX - 10, y);
+        ctx.stroke();
+      }
+    });
+  }
+
+  // Divider before summary
+  ctx.strokeStyle = "#e6e1f1";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(padX, y + 6);
+  ctx.lineTo(width - padX, y + 6);
+  ctx.stroke();
+  y += 28;
+
+  const drawSummaryRow = (label, value, color = "#3f445c") => {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#525872";
+    ctx.font = "600 20px 'DM Sans', system-ui, sans-serif";
+    ctx.fillText(label, padX + 8, y);
+    ctx.textAlign = "right";
+    ctx.fillStyle = color;
+    ctx.font = "700 20px 'DM Sans', system-ui, sans-serif";
+    ctx.fillText(value, width - padX - 8, y);
+    y += 32;
+  };
+
+  drawSummaryRow("Subtotal Produk", money(subtotal));
+  if (discountTotal > 0) drawSummaryRow("Diskon", `-${money(discountTotal)}`, "#c62828");
+  if (shippingFee > 0) drawSummaryRow("Ongkir", money(shippingFee));
+
+  // Total Bar
+  y += 4;
+  drawRoundedRect(ctx, padX, y, contentW, 56, 12);
+  ctx.fillStyle = "#00349b";
+  ctx.fill();
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 21px 'DM Sans', system-ui, sans-serif";
+  ctx.fillText("TOTAL BAYAR", padX + 20, y + 36);
+  ctx.textAlign = "right";
+  ctx.font = "800 28px 'DM Sans', system-ui, sans-serif";
+  ctx.fillText(money(invoiceTotal), width - padX - 20, y + 38);
+  y += 76;
+
+  // QRIS Card
+  drawRoundedRect(ctx, padX, y, contentW, qrisCardH, 16);
+  ctx.fillStyle = "#f8f9fc";
+  ctx.fill();
+  ctx.strokeStyle = "#e6e1f1";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#121424";
+  ctx.font = "800 20px 'DM Sans', system-ui, sans-serif";
+  ctx.fillText("PEMBAYARAN VIA QRIS", width / 2, y + 36);
+  ctx.fillStyle = "#525872";
+  ctx.font = "600 16px 'DM Sans', system-ui, sans-serif";
+  ctx.fillText("Kopi Migi · NMID: ID1026518224344 · A01", width / 2, y + 62);
+
+  // Pure white QR container
+  const qrBoxSize = 364;
+  const qrBoxX = (width - qrBoxSize) / 2;
+  const qrBoxY = y + 80;
+  drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 12);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.strokeStyle = "#e6e1f1";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Crop exact QR bounding box + quiet zone from assets/qris-migi.jpg (721x1024 -> 164..557, 301..694)
+  const iw = qrisImg.naturalWidth || qrisImg.width || 721;
+  const ih = qrisImg.naturalHeight || qrisImg.height || 1024;
+  const sx = Math.round((164 / 721) * iw);
+  const sy = Math.round((301 / 1024) * ih);
+  const sw = Math.round((393 / 721) * iw);
+  const sh = Math.round((393 / 1024) * ih);
+  const drawSize = 340;
+  const prevSmooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(qrisImg, sx, sy, sw, sh, qrBoxX + (qrBoxSize - drawSize) / 2, qrBoxY + (qrBoxSize - drawSize) / 2, drawSize, drawSize);
+  ctx.imageSmoothingEnabled = prevSmooth;
+
+  // Nominal callout pill
+  const pillW = Math.min(contentW - 48, 430);
+  const pillX = (width - pillW) / 2;
+  const pillY = qrBoxY + qrBoxSize + 18;
+  drawRoundedRect(ctx, pillX, pillY, pillW, 42, 21);
+  ctx.fillStyle = "#e7f8ee";
+  ctx.fill();
+  ctx.fillStyle = "#0f6b39";
+  ctx.font = "800 20px 'DM Sans', system-ui, sans-serif";
+  ctx.fillText(`Masukkan nominal: ${money(invoiceTotal)}`, width / 2, pillY + 28);
+
+  y += qrisCardH + 34;
+
+  // Footer
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#525872";
+  ctx.font = "600 17px 'DM Sans', system-ui, sans-serif";
+  ctx.fillText("Silakan kirim bukti pembayaran ke chat ini. Terima kasih!", width / 2, y);
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Gagal membuat gambar invoice.");
+  const dataUrl = canvas.toDataURL("image/png");
+  const safeCode = orderCode.replace(/[^a-zA-Z0-9_-]/g, "-");
+  return {
+    blob,
+    dataUrl,
+    filename: `Invoice-KopiMigi-${safeCode}.png`,
+  };
+}
+
+function buildOnlineInvoiceCaption(transaction = {}, isReminder = false) {
+  const rawName = String(transaction?.customer || "").trim();
+  const lowerName = rawName.toLowerCase();
+  const hasCustomName = Boolean(rawName && lowerName !== "teman migi" && lowerName !== "walk-in");
+  const greeting = hasCustomName ? `Halo Kak ${rawName}` : "Halo Kak";
+  const itemSummary = mergeLineItems(transaction?.items || [])
+    .map((item) => (Number(item.qty || 1) > 1 ? `${item.qty}x ${item.name}` : item.name))
+    .filter(Boolean)
+    .join(", ");
+  const total = money(onlineInvoiceTotal(transaction));
+  if (isReminder) {
+    return itemSummary
+      ? `${greeting}, izin follow up pesanan ${itemSummary} (${total}) ya. QRIS-nya ada di gambar, makasih 🙏`
+      : `${greeting}, izin follow up pesanannya (${total}) ya. QRIS-nya ada di gambar, makasih 🙏`;
+  }
+  return itemSummary
+    ? `${greeting}, ini rincian pesanan ${itemSummary} + QRIS-nya ya (total ${total}). Kalau sudah bayar boleh kirim buktinya di sini, makasih 🙏`
+    : `${greeting}, ini rincian pesanan + QRIS-nya ya (total ${total}). Kalau sudah bayar boleh kirim buktinya di sini, makasih 🙏`;
+}
+
+function closeInvoicePreview() {
+  state.activeInvoicePreview = null;
+  if (els.invoicePreviewImage) els.invoicePreviewImage.removeAttribute("src");
+  if (els.invoiceCaptionText) els.invoiceCaptionText.value = "";
+  els.invoicePreviewModal?.classList.remove("open");
+  els.invoicePreviewModal?.setAttribute("aria-hidden", "true");
+}
+
+async function copyInvoiceCaption({ silent = false } = {}) {
+  const preview = state.activeInvoicePreview;
+  const text = String(
+    els.invoiceCaptionText?.value || (preview ? buildOnlineInvoiceCaption(preview.transaction, preview.isReminder) : ""),
+  ).trim();
+  if (!text) return false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else if (els.invoiceCaptionText) {
+      els.invoiceCaptionText.select();
+      document.execCommand("copy");
+    }
+    if (!silent) toast("Template pesan disalin.");
+    return true;
+  } catch {
+    if (els.invoiceCaptionText) {
+      els.invoiceCaptionText.select();
+      try {
+        document.execCommand("copy");
+        if (!silent) toast("Template pesan disalin.");
+        return true;
+      } catch {
+        // ignore
+      }
+    }
+    if (!silent) toast("Gagal menyalin teks, silakan salin manual.", "warning");
+    return false;
+  }
+}
+
+async function openInvoicePreview(draftId) {
+  const draft = getOrderDrafts().find((entry) => entry.id === draftId);
+  if (!draft) {
+    toast("Data order online tidak ditemukan.");
+    return;
+  }
+  const code = draft.orderCode || draft.id;
+  const isReminder = Boolean(draft.invoiceSentAt);
+  if (els.invoicePreviewTitle) {
+    els.invoicePreviewTitle.textContent = `Invoice ${code}`;
+  }
+  if (els.shareInvoiceLabel) {
+    els.shareInvoiceLabel.textContent = "Bagikan Invoice";
+  }
+  if (els.invoiceCaptionText) {
+    els.invoiceCaptionText.value = buildOnlineInvoiceCaption(draft, isReminder);
+  }
+  if (els.invoicePreviewImage) els.invoicePreviewImage.removeAttribute("src");
+  if (els.invoicePreviewStatus) els.invoicePreviewStatus.textContent = "Membuat gambar invoice + QRIS...";
+  if (els.shareInvoiceBtn) els.shareInvoiceBtn.disabled = true;
+  if (els.downloadInvoiceBtn) els.downloadInvoiceBtn.disabled = true;
+
+  els.invoicePreviewModal?.classList.add("open");
+  els.invoicePreviewModal?.setAttribute("aria-hidden", "false");
+
+  try {
+    const generated = await generateOnlineInvoiceImage(draft);
+    const file = new File([generated.blob], generated.filename, { type: "image/png" });
+    const canShareFiles = Boolean(navigator.share && navigator.canShare?.({ files: [file] }));
+    state.activeInvoicePreview = {
+      draftId: draft.id,
+      transaction: draft,
+      isReminder,
+      ...generated,
+      file,
+      canShareFiles,
+    };
+    if (els.invoicePreviewImage) els.invoicePreviewImage.src = generated.dataUrl;
+    if (els.shareInvoiceLabel) {
+      els.shareInvoiceLabel.textContent = canShareFiles ? "Bagikan Invoice" : "Unduh & Salin Teks";
+    }
+    if (els.shareInvoiceBtn) els.shareInvoiceBtn.disabled = false;
+    if (els.downloadInvoiceBtn) els.downloadInvoiceBtn.disabled = false;
+    if (els.invoicePreviewStatus) {
+      const sentNote = draft.invoiceSentAt
+        ? `Terakhir dibagikan ${new Date(draft.invoiceSentAt).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}. `
+        : "";
+      const modeNote = canShareFiles
+        ? "Ketuk Bagikan Invoice untuk kirim gambar + teks ke IG, WA, atau aplikasi lain."
+        : "Ketuk Unduh & Salin Teks untuk simpan gambar + salin teks otomatis, lalu tempel di IG, WA, atau sosmed lain.";
+      els.invoicePreviewStatus.textContent = `${sentNote}${modeNote}`;
+    }
+  } catch (err) {
+    console.error("[OnlineInvoice] Gagal membuat invoice:", err);
+    if (els.invoicePreviewStatus) els.invoicePreviewStatus.textContent = "Gagal membuat gambar invoice. Coba lagi.";
+    toast("Gagal membuat gambar invoice.", "error");
+  }
+}
+
+async function markOnlineInvoiceSent(draftId, isReminder) {
+  const draft = getOrderDrafts().find((entry) => entry.id === draftId);
+  if (!draft) return;
+  const nowIso = new Date().toISOString();
+  const patch = {
+    invoiceSentAt: nowIso,
+    reminderCount: isReminder ? Number(draft.reminderCount || 0) + 1 : Number(draft.reminderCount || 0),
+    updatedAt: nowIso,
+  };
+  patchLocalOrderDraft(draftId, patch);
+  const updated = { ...draft, ...patch };
+  await saveOfflineTransaction({
+    ...updated,
+    localId: updated.id,
+    idempotencyKey: updated.id,
+    syncStatus: "PENDING_SYNC",
+  }).catch(() => null);
+  if (navigator.onLine) await syncPendingTransactions({ pull: false }).catch(() => null);
+  renderOrders();
+}
+
+function downloadOnlineInvoice({ silent = false } = {}) {
+  const preview = state.activeInvoicePreview;
+  if (!preview?.dataUrl) return false;
+  const link = document.createElement("a");
+  link.href = preview.dataUrl;
+  link.download = preview.filename || "Invoice-KopiMigi.png";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  if (!silent) toast("Gambar invoice diunduh.");
+  return true;
+}
+
+async function shareOnlineInvoice() {
+  const preview = state.activeInvoicePreview;
+  if (!preview) return;
+  const caption = String(
+    els.invoiceCaptionText?.value || buildOnlineInvoiceCaption(preview.transaction, preview.isReminder),
+  ).trim();
+  const code = preview.transaction?.orderCode || preview.transaction?.id || "";
+  if (preview.canShareFiles && preview.file) {
+    try {
+      await navigator.share({
+        files: [preview.file],
+        title: `Invoice Kopi Migi ${code}`,
+        text: caption,
+      });
+      await markOnlineInvoiceSent(preview.draftId, preview.isReminder);
+      closeInvoicePreview();
+      toast("Invoice berhasil dibagikan.");
+      return;
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      console.warn("[OnlineInvoice] Web Share gagal, pakai fallback:", err);
+    }
+  }
+  downloadOnlineInvoice({ silent: true });
+  await copyInvoiceCaption({ silent: true });
+  await markOnlineInvoiceSent(preview.draftId, preview.isReminder);
+  if (els.invoicePreviewStatus) {
+    els.invoicePreviewStatus.textContent = "Gambar invoice sudah diunduh dan template pesan sudah disalin. Tinggal tempel ke IG, WA, atau sosmed tujuan.";
+  }
+  toast("Gambar invoice diunduh & teks disalin — siap ditempel ke IG, WA, atau sosmed lain.");
+}
+
 function hasShiftActionRun(action, date = new Date()) {
   const key = `${dateKey(date)}:${action}`;
   const actions = readJson(storageKeys.shiftActions, {});
@@ -2400,6 +3154,7 @@ function getSettingsPayload() {
     shiftAssignments: getShiftAssignments(),
     attendanceResets: readJson(storageKeys.attendanceResets, []),
     closingChecklist: getClosingChecklistConfig(),
+    onlineCustomerPhones: getOnlineCustomerPhones(),
   };
 }
 
@@ -2487,6 +3242,19 @@ function applyCloudSettings(settings) {
   }
   if (Array.isArray(settings.closingChecklist)) {
     saveClosingChecklistConfig(settings.closingChecklist, { dirty: false });
+    changed = true;
+  }
+  if (settings.onlineCustomerPhones && typeof settings.onlineCustomerPhones === "object" && !Array.isArray(settings.onlineCustomerPhones)) {
+    const localPhones = getOnlineCustomerPhones();
+    const mergedPhones = { ...localPhones };
+    Object.entries(settings.onlineCustomerPhones).forEach(([key, entry]) => {
+      if (!entry || typeof entry !== "object") return;
+      const existing = mergedPhones[key];
+      const existingAt = Date.parse(existing?.updatedAt || "") || 0;
+      const incomingAt = Date.parse(entry.updatedAt || "") || 0;
+      if (!existing || incomingAt >= existingAt) mergedPhones[key] = entry;
+    });
+    writeJson(storageKeys.onlineCustomerPhones, mergedPhones);
     changed = true;
   }
   return changed;
@@ -5148,6 +5916,7 @@ function syncOrderTypeUi() {
   const dineTakeBox = document.querySelector("#dineTakeBox");
   if (dineTakeBox) dineTakeBox.hidden = staffDrinkActive;
   syncDineTakeUi();
+  syncOnlineOrderFields();
 }
 
 function syncDineTakeUi() {
@@ -6204,6 +6973,7 @@ function renderCart() {
   els.grandTotal.textContent = money(total.grandTotal);
   els.cartSubtotal.textContent = money(total.subtotal);
   els.cartGrandTotal.textContent = money(total.grandTotal);
+  syncOnlineOrderFields();
 
   // Delight: "uang masuk" — grand total pop saat nilai berubah (ada item di cart)
   if (state.cart.length > 0) {
@@ -6226,13 +6996,14 @@ function renderCart() {
 
 function openOrderModal() {
   const activeDraft = state.activeDraftId ? getOrderDrafts().find((entry) => entry.id === state.activeDraftId) : null;
+  if (!state.activeDraftId) state.payingDraftMode = false;
   els.orderCustomerName.value = els.customerName.value || "Teman Migi";
   if (els.orderShift) els.orderShift.value = activeDraft?.shift || currentShiftName();
   els.orderTableNumber.value = activeDraft?.orderCode || activeDraft?.table || nextDailyOrderCode(new Date(), state.orderChannel);
   // Reset metode bayar ke Tunai setiap kali modal dibuka (kecuali order online),
   // agar tombol quick cash selalu muncul di awal checkout.
   if (!isOnlineChannel(state.orderChannel) && state.orderType !== "staff_drink") {
-    state.payment = "Tunai";
+    state.payment = state.orderChannel === "Online" && state.payingDraftMode ? "QRIS" : "Tunai";
   }
   syncCheckoutWifiOption({ reset: true });
   syncOrderTypeUi();
@@ -6270,12 +7041,14 @@ function openOrderModal() {
       els.billOrderBtn.textContent = els.billOrderBtn.dataset.idleText || "Bayar Nanti";
     }
   }
+  syncOnlineOrderFields();
 
   els.orderModal.classList.add("open");
   els.orderModal.setAttribute("aria-hidden", "false");
 }
 
 function closeOrderModal() {
+  state.payingDraftMode = false;
   // Play exit animation then hide. Falls back instantly if motion is reduced.
   const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const delay = prefersReduced ? 0 : 200;
@@ -6402,6 +7175,10 @@ function addToCart(id) {
 async function startOrder(event) {
   event.preventDefault();
   if (state.orderProcessing) return;
+  if (isOnlineInvoiceCreateMode()) {
+    await printBill({ openInvoiceAfter: true });
+    return;
+  }
   const isPayingUnpaidOrder = Boolean(state.activeDraftId);
   setOrderProcessing(true, "Mencetak...");
   try {
@@ -6423,6 +7200,7 @@ async function startOrder(event) {
     els.customerName.value = els.orderCustomerName.value.trim();
     els.tableNumber.value = els.orderTableNumber.value.trim();
     const transaction = currentTransaction(false);
+    rememberOnlineCustomerPhone(transaction.customer, transaction.customerPhone);
     if (!isOnlineChannel(transaction.channel) && state.payment === "Tunai" && transaction.paid < transaction.grandTotal) {
       toast("Nominal tunai belum cukup. Isi jumlah yang diterima dari pelanggan.", "error");
       if (els.paidAmount) {
@@ -6474,6 +7252,7 @@ async function startOrder(event) {
     els.tableNumber.value = "";
     els.boothPackage.value = "classic";
     if (els.orderShift) els.orderShift.value = currentShiftName();
+    setOnlineOrderFieldValues({});
     setOrderChannel("Kasir");
     resetOrderAdjustments();
     if (state.activeDraftId) {
@@ -6568,6 +7347,7 @@ function setOrderChannel(channel = "Kasir") {
     state.payment = "Tunai";
     if (els.paidAmount) els.paidAmount.value = "";
   }
+  syncOnlineOrderFields();
   syncOrderTypeUi();
 }
 
@@ -6626,6 +7406,7 @@ function currentTransaction(draft = false) {
     printWifiQr: !draft && Boolean(els.checkoutWifiReceipt?.checked) && canPrintWifiReceipt(),
     boothPackage: hasPhotoboothCart() ? els.boothPackage.value : "none",
     boothPrintQuantity: photoboothOrderQty(),
+    ...onlineOrderDetails(existingDraft),
     boothCode: "",
     sendToBooth: hasPhotoboothCart(),
     paid,
@@ -6863,15 +7644,25 @@ function receiptHtml(transaction, kind = "paid") {
     ${staffDrink ? `<p>Catatan: Jatah 1 kopi per hari</p>` : ""}
     `;
 
+  const serviceTypeLabel = transaction.serviceType === "mixed"
+    ? "Dine In / Take Away"
+    : transaction.serviceType === "take_away"
+      ? "Take Away (Bungkus)"
+      : "Dine In (Makan Sini)";
+  const batchCodesLine = Array.isArray(transaction.batchOrderCodes) && transaction.batchOrderCodes.length
+    ? `<p>Gabungan: ${escapeHtml(transaction.batchOrderCodes.join(", "))}</p>`
+    : "";
+
   return `
     <img class="receipt-logo" src="/assets/logo-migi.png" alt="Logo Kopi Migi" />
     <h2>Kopi Migi</h2>
-    ${kind === "bill" ? "" : staffDrink ? "<p>STAFF DRINK / JATAH CREW</p>" : "<p>LUNAS</p>"}
+    ${kind === "bill" ? "" : staffDrink ? "<p>STAFF DRINK / JATAH CREW</p>" : transaction.isBatchSummary ? "<p>LUNAS (GABUNGAN)</p>" : "<p>LUNAS</p>"}
     <p>Kode: ${displayCode}</p>
+    ${batchCodesLine}
     <p>${escapeHtml(new Date(transaction.createdAt).toLocaleString("id-ID"))}</p>
     <p>Kasir: ${escapeHtml(transactionEmployeeDisplay(transaction))} (${escapeHtml(transactionShift(transaction))})</p>
     <p>Channel: ${escapeHtml(transaction.channel || "Kasir")}</p>
-    ${!staffDrink ? `<p>Penyajian: ${transaction.serviceType === "take_away" ? "Take Away (Bungkus)" : "Dine In (Makan Sini)"}</p>` : ""}
+    ${!staffDrink ? `<p>Penyajian: ${serviceTypeLabel}</p>` : ""}
     <p>Customer: ${escapeHtml(transaction.customer)}</p>
     <p>Nomor: ${tableLabel}</p>
     <div class="receipt-rule"></div>
@@ -6915,15 +7706,21 @@ function receiptText(transaction, kind = "paid", { includeFooter = true } = {}) 
     return `${" ".repeat(left)}${clean}`;
   };
 
+  const serviceTypeLabel = transaction.serviceType === "mixed"
+    ? "Dine In / Take Away"
+    : transaction.serviceType === "take_away"
+      ? "Take Away (Bungkus)"
+      : "Dine In (Makan Sini)";
   const rows = [
     center("Kopi Migi"),
-    ...(kind === "bill" ? [] : [center(staffDrink ? "STAFF DRINK" : "STRUK LUNAS")]),
+    ...(kind === "bill" ? [] : [center(staffDrink ? "STAFF DRINK" : transaction.isBatchSummary ? "STRUK GABUNGAN" : "STRUK LUNAS")]),
     line,
     `Kode: ${displayCode}`,
+    ...(Array.isArray(transaction.batchOrderCodes) && transaction.batchOrderCodes.length ? [`Order: ${transaction.batchOrderCodes.join(", ")}`] : []),
     new Date(transaction.createdAt).toLocaleString("id-ID"),
     `Kasir: ${transactionEmployeeDisplay(transaction)} (${transactionShift(transaction)})`,
     `Channel: ${transaction.channel || "Kasir"}`,
-    ...(!staffDrink ? [`Penyajian: ${transaction.serviceType === "take_away" ? "Take Away (Bungkus)" : "Dine In (Makan Sini)"}`] : []),
+    ...(!staffDrink ? [`Penyajian: ${serviceTypeLabel}`] : []),
     `Customer: ${transaction.customer}`,
     `Nomor: ${tableLabel}`,
     line,
@@ -8198,6 +8995,7 @@ function setOrderProcessing(active, label = "Memproses...") {
     const idleText = els.billOrderBtn.dataset.idleText || "Bayar Nanti";
     els.billOrderBtn.textContent = active ? "Menyimpan..." : idleText;
   }
+  if (!active) syncOnlineOrderFields();
 
   // Safety net: auto-reset setelah 30 detik agar tombol tidak pernah stuck
   // disabled selamanya karena exception tak terduga atau timeout Bluetooth.
@@ -8236,9 +9034,11 @@ function clearActiveOrder({ silent = false } = {}) {
   els.orderCustomerName.value = "";
   els.orderTableNumber.value = "";
   if (els.orderShift) els.orderShift.value = currentShiftName();
+  setOnlineOrderFieldValues({});
   setOrderChannel("Kasir");
   resetOrderAdjustments();
   state.activeDraftId = "";
+  state.payingDraftMode = false;
   els.boothPackage.value = "classic";
   closeOrderModal();
   renderCart();
@@ -8249,7 +9049,8 @@ function clearActiveOrder({ silent = false } = {}) {
   completeDeferredShiftLogout();
 }
 
-async function printBill() {
+async function printBill(options = {}) {
+  const openInvoiceAfter = Boolean(options && typeof options === "object" && options.openInvoiceAfter === true);
   if (state.orderProcessing) return;
   setOrderProcessing(true, "Mengecek...");
   try {
@@ -8260,10 +9061,12 @@ async function printBill() {
     els.customerName.value = els.orderCustomerName.value.trim();
     els.tableNumber.value = els.orderTableNumber.value.trim();
     const draft = currentTransaction(true);
+    const savedDraftId = draft.id;
     clearPendingDelete("transaction", draft.id);
     draft.payment = "Bill";
     draft.paid = 0;
     draft.change = 0;
+    rememberOnlineCustomerPhone(draft.customer, draft.customerPhone);
     const drafts = getOrderDrafts().filter((entry) => entry.id !== draft.id);
     drafts.unshift(draft);
     saveOrderDrafts(drafts.slice(0, 200));
@@ -8285,6 +9088,13 @@ async function printBill() {
     if (navigator.onLine) await syncPendingTransactions({ pull: false }).catch(() => null);
     
     clearActiveOrder({ silent: true });
+    if (openInvoiceAfter) {
+      setActiveView("orders");
+      state.orderStatus = "unpaid";
+      els.orderStatusTabs?.querySelectorAll("button[data-order-status]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.orderStatus === "unpaid");
+      });
+    }
     renderOrders();
     renderPendingSync();
 
@@ -8292,7 +9102,12 @@ async function printBill() {
     // memproses minuman sebelum pelanggan membayar.
     printCupLabels(draft).catch((err) => console.warn("[Label] Cetak label bill gagal:", err));
 
-    toast("Order disimpan ke daftar Belum Dibayar.");
+    if (openInvoiceAfter) {
+      openInvoicePreview(savedDraftId);
+      toast("Order disimpan di Belum Bayar. Invoice siap dibagikan.");
+    } else {
+      toast("Order disimpan ke daftar Belum Dibayar.");
+    }
     completeDeferredShiftLogout();
   } finally {
     setOrderProcessing(false);
@@ -8346,15 +9161,18 @@ function updateShiftChip(count = 0) {
   els.shiftChip.classList.toggle("has-orders", count > 0);
 }
 
-function orderCard(transaction, kind, displayCode = "") {
+function orderCard(transaction, kind, displayCode = "", options = {}) {
   const items = mergeLineItems(transaction.items).map((item) => `${item.qty}x ${item.name}`).join(", ");
   const orderCode = displayCode || transaction.orderCode || transaction.id;
   const paymentMethod = transactionPaymentMethod(transaction);
   const paymentLabel = transactionPaymentBreakdownLabel(transaction);
+  const allowBatchSelect = kind === "unpaid" && Boolean(options.allowBatchSelect);
+  const isSelected = allowBatchSelect && Boolean(options.selected);
   const actions = kind === "unpaid"
     ? `
       <div class="history-actions">
         <button class="secondary-button compact" data-pay-draft="${transaction.id}" type="button">Bayar</button>
+        ${isOnlineInvoiceTransaction(transaction) ? `<button class="secondary-button compact whatsapp-text" data-online-invoice="${escapeHtml(transaction.id)}" type="button">Buat Invoice</button>` : ""}
         <button class="secondary-button compact" data-edit-draft="${transaction.id}" type="button">Tambah Menu</button>
         <button class="secondary-button compact" data-print-label="${transaction.id}" data-print-kind="bill" type="button">Cetak Label Cup</button>
         <button class="secondary-button compact" data-reprint-order="${transaction.id}" data-reprint-kind="bill" type="button">Cetak Bill</button>
@@ -8389,14 +9207,32 @@ function orderCard(transaction, kind, displayCode = "") {
       </div>
     `;
 
-  return `
-    <article class="history-card order-card-row${kind === "kitchen" ? " kitchen-order-card" : ""}">
+  const cardBody = `
       <div>
-        <strong>${kind === "kitchen" ? "☕ " : ""}${orderCode} · ${money(transaction.grandTotal)}</strong>
-        <p>${new Date(transaction.createdAt).toLocaleString("id-ID")} · ${transaction.channel || "Kasir"} · ${!isStaffDrinkTransaction(transaction) ? (transaction.serviceType === "take_away" ? "Take Away" : "Dine In") + " · " : ""}${transaction.customer} · ${paymentLabel}</p>
-        <p>${items}</p>
+        <strong>${kind === "kitchen" ? "☕ " : ""}${escapeHtml(orderCode)} · ${money(transaction.grandTotal)}</strong>
+        <p>${new Date(transaction.createdAt).toLocaleString("id-ID")} · ${escapeHtml(transaction.channel || "Kasir")} · ${!isStaffDrinkTransaction(transaction) ? (transaction.serviceType === "take_away" ? "Take Away" : "Dine In") + " · " : ""}${escapeHtml(transaction.customer)} · ${escapeHtml(paymentLabel)}</p>
+        <p>${escapeHtml(items)}</p>
+        ${kind === "unpaid" && isOnlineInvoiceTransaction(transaction) ? onlineOrderMetaHtml(transaction) : ""}
       </div>
       ${actions}
+  `;
+
+  if (allowBatchSelect) {
+    return `
+      <article class="history-card order-card-row has-batch-select${isSelected ? " is-selected" : ""}" data-draft-card="${escapeHtml(transaction.id)}">
+        <label class="order-select-check" title="Pilih untuk gabung bayar">
+          <input type="checkbox" data-select-draft="${escapeHtml(transaction.id)}" ${isSelected ? "checked" : ""} aria-label="Pilih order ${escapeHtml(orderCode)}" />
+        </label>
+        <div class="order-card-main">
+          ${cardBody}
+        </div>
+      </article>
+    `;
+  }
+
+  return `
+    <article class="history-card order-card-row${kind === "kitchen" ? " kitchen-order-card" : ""}">
+      ${cardBody}
     </article>
   `;
 }
@@ -8729,11 +9565,18 @@ function renderOrders() {
       : "";
   }
 
+  const unpaidIds = new Set(unpaid.map((entry) => entry.id));
+  state.selectedDraftIds = (Array.isArray(state.selectedDraftIds) ? state.selectedDraftIds : []).filter((id) => unpaidIds.has(id));
+  const selectedSet = new Set(state.selectedDraftIds);
+  renderBatchPayBar(unpaid);
+
   const list = state.orderStatus === "paid" ? paidByCategory : state.orderStatus === "kitchen" ? kitchen : unpaid;
   els.orderList.innerHTML = list.length
     ? state.orderStatus === "paid"
       ? list.slice(0, 80).map((transaction) => orderCard(transaction, state.orderStatus, paidDisplayCodes.get(transaction.id))).join("")
-      : list.slice(0, 80).map((transaction) => orderCard(transaction, state.orderStatus)).join("")
+      : state.orderStatus === "unpaid"
+        ? list.slice(0, 80).map((transaction) => orderCard(transaction, "unpaid", "", { allowBatchSelect: unpaid.length >= 2, selected: selectedSet.has(transaction.id) })).join("")
+        : list.slice(0, 80).map((transaction) => orderCard(transaction, state.orderStatus)).join("")
     : `<div class="empty-state order-empty-state">${
         state.orderStatus === "paid"
           ? `<i class="ph ph-check-circle order-empty-icon" aria-hidden="true"></i><p class="cart-empty-title">Belum ada order selesai</p><p class="cart-empty-hint">${state.paidOrderCategory !== "Semua" ? `Kategori "${state.paidOrderCategory}" ` : ""}Hari ini belum ada transaksi selesai — atau coba pilih tanggal lain.</p>`
@@ -8741,6 +9584,377 @@ function renderOrders() {
             ? `<i class="ph ph-cooking-pot order-empty-icon" aria-hidden="true"></i><p class="cart-empty-title">Belum ada order diproses</p><p class="cart-empty-hint">Order yang sudah dibayar akan muncul di sini untuk disiapkan.</p>`
             : `<i class="ph ph-receipt order-empty-icon" aria-hidden="true"></i><p class="cart-empty-title">Belum ada order menunggu</p><p class="cart-empty-hint">Mulai transaksi dari tab Kasir — pilih menu dan tekan Proses Pesanan.</p>`
       }</div>`;
+}
+
+function getSelectedUnpaidDrafts(unpaidList = null) {
+  const unpaid = Array.isArray(unpaidList) ? unpaidList : dedupeTransactionsById(getOrderDrafts());
+  const selectedSet = new Set(state.selectedDraftIds || []);
+  return unpaid.filter((entry) => selectedSet.has(entry.id));
+}
+
+function batchPaymentTotals(drafts = []) {
+  return drafts.reduce(
+    (acc, draft) => {
+      const items = mergeLineItems(draft.items || []);
+      const computedSubtotal = items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
+      const subtotal = Number(draft.subtotal || computedSubtotal || 0);
+      const discountTotal = Number(draft.discountTotal || 0);
+      const grandTotal = Number(draft.grandTotal ?? Math.max(0, subtotal - discountTotal));
+      acc.subtotal += subtotal;
+      acc.discountTotal += discountTotal;
+      acc.grandTotal += grandTotal;
+      return acc;
+    },
+    { subtotal: 0, discountTotal: 0, grandTotal: 0 },
+  );
+}
+
+function renderBatchPayBar(unpaid = []) {
+  if (!els.batchPayBar) return;
+  const visible = state.orderStatus === "unpaid" && unpaid.length >= 2;
+  els.batchPayBar.hidden = !visible;
+  if (!visible) return;
+  const selected = getSelectedUnpaidDrafts(unpaid);
+  const { grandTotal } = batchPaymentTotals(selected);
+  if (els.batchSelectAllBtn) {
+    const allSelected = selected.length === unpaid.length && unpaid.length > 0;
+    els.batchSelectAllBtn.textContent = allSelected ? "Batal Pilih Semua" : "Pilih Semua";
+  }
+  if (els.batchClearSelectionBtn) {
+    els.batchClearSelectionBtn.hidden = selected.length === 0;
+  }
+  if (els.batchPaySummary) {
+    if (selected.length === 0) {
+      els.batchPaySummary.textContent = "Pilih minimal 2 order untuk gabung bayar";
+    } else if (selected.length === 1) {
+      els.batchPaySummary.textContent = `1 order dipilih (${money(grandTotal)}) · Pilih 1 lagi untuk gabung`;
+    } else {
+      els.batchPaySummary.textContent = `${selected.length} order dipilih · Total ${money(grandTotal)}`;
+    }
+  }
+  if (els.openBatchPayModalBtn) {
+    els.openBatchPayModalBtn.disabled = selected.length < 2;
+  }
+}
+
+function toggleDraftSelection(id, checked) {
+  if (!id) return;
+  const set = new Set(state.selectedDraftIds || []);
+  const shouldSelect = typeof checked === "boolean" ? checked : !set.has(id);
+  if (shouldSelect) set.add(id);
+  else set.delete(id);
+  state.selectedDraftIds = [...set];
+  const card = els.orderList?.querySelector(`[data-draft-card="${CSS.escape(id)}"]`);
+  if (card) card.classList.toggle("is-selected", shouldSelect);
+  renderBatchPayBar(dedupeTransactionsById(getOrderDrafts()));
+}
+
+function toggleSelectAllDrafts() {
+  const unpaid = dedupeTransactionsById(getOrderDrafts());
+  if (state.selectedDraftIds.length === unpaid.length) {
+    state.selectedDraftIds = [];
+  } else {
+    state.selectedDraftIds = unpaid.map((entry) => entry.id);
+  }
+  renderOrders();
+}
+
+function clearDraftSelection() {
+  state.selectedDraftIds = [];
+  renderOrders();
+}
+
+function syncBatchQuickCashActiveState() {
+  if (!els.batchQuickCashRow) return;
+  const paid = parseRupiah(els.batchPaidAmount?.value || "");
+  const { grandTotal } = batchPaymentTotals(getSelectedUnpaidDrafts());
+  els.batchQuickCashRow.querySelectorAll(".quick-cash-btn").forEach((btn) => {
+    const target = btn.dataset.batchQuickCash;
+    const isActive = target === "exact" ? (paid > 0 && paid === grandTotal) : (paid > 0 && paid === Number(target));
+    btn.classList.toggle("active", isActive);
+  });
+}
+
+function updateBatchChange() {
+  const paid = parseRupiah(els.batchPaidAmount?.value || "");
+  const { grandTotal } = batchPaymentTotals(getSelectedUnpaidDrafts());
+  if (els.batchChangeDue) {
+    els.batchChangeDue.textContent = money(Math.max(0, paid - grandTotal));
+  }
+  if (els.batchPaidAmountPreview) {
+    els.batchPaidAmountPreview.textContent = paid > 0 ? money(paid) : "";
+  }
+  syncBatchQuickCashActiveState();
+}
+
+function syncBatchPaymentUi() {
+  const method = state.batchPayment || "Tunai";
+  const { grandTotal } = batchPaymentTotals(getSelectedUnpaidDrafts());
+  els.batchPaymentMethods?.querySelectorAll("button[data-batch-payment]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.batchPayment === method);
+  });
+  if (els.batchQuickCashRow) {
+    els.batchQuickCashRow.hidden = method !== "Tunai";
+  }
+  if (els.batchPaidAmount) {
+    els.batchPaidAmount.readOnly = method !== "Tunai";
+    if (method !== "Tunai") {
+      els.batchPaidAmount.value = grandTotal;
+    }
+  }
+  updateBatchChange();
+}
+
+function openBatchPayModal() {
+  const selected = getSelectedUnpaidDrafts();
+  if (selected.length < 2) {
+    toast("Pilih minimal 2 order belum dibayar untuk gabung pembayaran.", "warning");
+    return;
+  }
+  state.batchPayment = "Tunai";
+  const totalsObj = batchPaymentTotals(selected);
+  if (els.batchModalOrdersHeading) {
+    els.batchModalOrdersHeading.textContent = `Order Terpilih (${selected.length})`;
+  }
+  if (els.batchModalOrderList) {
+    els.batchModalOrderList.innerHTML = selected
+      .map((draft) => {
+        const code = draft.orderCode || draft.id;
+        const items = mergeLineItems(draft.items || []);
+        const serviceLabel = draft.serviceType === "take_away" ? "Take Away" : "Dine In";
+        return `
+          <article class="batch-order-group">
+            <div class="batch-order-group__head">
+              <strong>${escapeHtml(code)} · ${escapeHtml(draft.customer || "Teman Migi")}</strong>
+              <strong>${money(draft.grandTotal)}</strong>
+            </div>
+            <div class="batch-order-group__meta">${serviceLabel} · ${new Date(draft.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</div>
+            <div class="batch-order-group__items">
+              ${items.map((item) => `<div class="batch-order-group__item"><span>${item.qty}x ${escapeHtml(item.name)}</span><span>${money(Number(item.price || 0) * Number(item.qty || 0))}</span></div>`).join("")}
+              ${Number(draft.discountTotal || 0) > 0 ? `<div class="batch-order-group__discount"><span>Diskon${draft.discountNote ? ` (${escapeHtml(draft.discountNote)})` : ""}</span><span>-${money(draft.discountTotal)}</span></div>` : ""}
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+  if (els.batchSubtotal) els.batchSubtotal.textContent = money(totalsObj.subtotal);
+  if (els.batchDiscountLine) els.batchDiscountLine.hidden = totalsObj.discountTotal <= 0;
+  if (els.batchDiscountTotal) els.batchDiscountTotal.textContent = `-${money(totalsObj.discountTotal)}`;
+  if (els.batchGrandTotal) els.batchGrandTotal.textContent = money(totalsObj.grandTotal);
+  if (els.batchPaidAmount) {
+    els.batchPaidAmount.value = totalsObj.grandTotal;
+    els.batchPaidAmount.removeAttribute("aria-invalid");
+  }
+  if (els.batchWifiLine) {
+    els.batchWifiLine.hidden = !canPrintWifiReceipt();
+  }
+  if (els.batchWifiReceipt) {
+    els.batchWifiReceipt.checked = false;
+  }
+  if (els.submitBatchPayBtn) {
+    els.submitBatchPayBtn.disabled = false;
+    els.submitBatchPayBtn.textContent = els.submitBatchPayBtn.dataset.idleText || "Bayar & Cetak Gabungan";
+  }
+  syncBatchPaymentUi();
+  els.batchPayModal?.classList.add("open");
+  els.batchPayModal?.setAttribute("aria-hidden", "false");
+}
+
+function closeBatchPayModal() {
+  if (!els.batchPayModal) return;
+  const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const delay = prefersReduced ? 0 : 200;
+  els.batchPayModal.classList.add("is-closing");
+  setTimeout(() => {
+    els.batchPayModal.classList.remove("open", "is-closing");
+    els.batchPayModal.setAttribute("aria-hidden", "true");
+  }, delay);
+}
+
+function validateStockForDrafts(drafts = []) {
+  const inventory = getInventory();
+  const totalRequired = {};
+  drafts.forEach((draft) => {
+    const req = requiredIngredientsForItems(mergeLineItems(draft.items || []), draft.serviceType || "dine_in");
+    Object.entries(req).forEach(([ingredientId, qty]) => {
+      totalRequired[ingredientId] = (totalRequired[ingredientId] || 0) + Number(qty || 0);
+    });
+  });
+  const missing = Object.entries(totalRequired).find(([ingredientId, qty]) => Number(inventory[ingredientId]?.stock || 0) < qty);
+  if (!missing) return true;
+  const [ingredientId, qty] = missing;
+  const ingredient = inventory[ingredientId];
+  toast(`Stok bahan ${ingredient?.name || "baku"} tidak cukup untuk gabungan order. Butuh ${qty.toLocaleString("id-ID")} ${ingredient?.unit || ""}, tersedia ${Number(ingredient?.stock || 0).toLocaleString("id-ID")}.`, "error");
+  return false;
+}
+
+async function submitBatchPayment(event) {
+  event.preventDefault();
+  if (state.orderProcessing) return;
+  const selected = getSelectedUnpaidDrafts();
+  if (selected.length < 2) {
+    toast("Pilih minimal 2 order belum dibayar.", "warning");
+    closeBatchPayModal();
+    return;
+  }
+  if (!validateStockForDrafts(selected)) return;
+  if (!ensurePrinterReadyForOrderPrint()) return;
+
+  const totalsObj = batchPaymentTotals(selected);
+  const method = state.batchPayment || "Tunai";
+  const paidInput = method === "Tunai" ? parseRupiah(els.batchPaidAmount?.value || "") : totalsObj.grandTotal;
+  if (method === "Tunai" && paidInput < totalsObj.grandTotal) {
+    toast("Nominal tunai belum cukup. Isi jumlah yang diterima dari pelanggan.", "error");
+    if (els.batchPaidAmount) {
+      els.batchPaidAmount.setAttribute("aria-invalid", "true");
+      els.batchPaidAmount.focus();
+      els.batchPaidAmount.addEventListener("input", () => els.batchPaidAmount.removeAttribute("aria-invalid"), { once: true });
+    }
+    return;
+  }
+
+  setOrderProcessing(true, "Memproses...");
+  if (els.submitBatchPayBtn) {
+    els.submitBatchPayBtn.disabled = true;
+    els.submitBatchPayBtn.textContent = "Mencetak...";
+  }
+  try {
+    closeBatchPayModal();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const batchPaymentId = `BATCH-${Date.now().toString(36).toUpperCase()}`;
+    const settledTransactions = [];
+    let anyStockChanged = false;
+    const history = getHistory();
+
+    for (const draft of selected) {
+      const items = mergeLineItems(draft.items || []);
+      const computedSubtotal = items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
+      const subtotal = Number(draft.subtotal || computedSubtotal || 0);
+      const discountTotal = Number(draft.discountTotal || 0);
+      const grandTotal = Number(draft.grandTotal ?? Math.max(0, subtotal - discountTotal));
+      const serviceType = draft.serviceType || "dine_in";
+      const settled = {
+        ...draft,
+        items,
+        subtotal,
+        originalTotal: Number(draft.originalTotal || subtotal),
+        discountTotal,
+        grandTotal,
+        updatedAt: nowIso,
+        status: "paid",
+        kitchenStatus: "pending",
+        kitchenCompletedAt: "",
+        employee: activeEmployeeName(),
+        employeeId: activeEmployeeId(),
+        dutyRole: currentDutyRole(),
+        payment: method,
+        paid: grandTotal,
+        change: 0,
+        batchPaymentId,
+        printWifiQr: false,
+        ingredientUsage: requiredIngredientsForItems(items, serviceType),
+      };
+      if (settled.sendToBooth && !settled.boothCode) {
+        settled.boothCode = createBoothQueue(settled);
+      }
+      clearPendingDelete("transaction", settled.id);
+      const stockChanged = deductStockForTransaction(settled);
+      if (stockChanged) {
+        settled.stockSyncedAt = nowIso;
+        anyStockChanged = true;
+      }
+      history.unshift(settled);
+      settledTransactions.push(settled);
+      await saveOfflineTransaction({
+        ...settled,
+        localId: settled.id,
+        idempotencyKey: `${settled.id}-paid`,
+        syncStatus: "PENDING_SYNC",
+        printStatus: "PRINT_PENDING",
+      }).catch(() => null);
+    }
+
+    writeJson(storageKeys.history, history.slice(0, 2000));
+    const settledIds = new Set(settledTransactions.map((tx) => tx.id));
+    saveOrderDrafts(getOrderDrafts().filter((entry) => !settledIds.has(entry.id)));
+    state.selectedDraftIds = [];
+
+    // Bangun 1 struk rekap gabungan untuk dicetak ke pelanggan
+    const batchOrderCodes = settledTransactions.map((tx) => tx.orderCode || tx.id);
+    const uniqueCustomers = [...new Set(
+      settledTransactions
+        .map((tx) => String(tx.customer || "").trim())
+        .filter((name) => name && name !== "Teman Migi" && name !== "Walk-in"),
+    )];
+    const serviceTypes = new Set(settledTransactions.map((tx) => tx.serviceType || "dine_in"));
+    const combinedServiceType = serviceTypes.size === 1 ? [...serviceTypes][0] : "mixed";
+    const summaryReceiptTx = {
+      id: batchPaymentId,
+      isBatchSummary: true,
+      batchOrderCodes,
+      orderCode: batchOrderCodes.length <= 3 ? batchOrderCodes.join(", ") : `${batchOrderCodes.slice(0, 2).join(", ")} +${batchOrderCodes.length - 2}`,
+      createdAt: nowIso,
+      customer: uniqueCustomers.length ? uniqueCustomers.join(", ") : "Teman Migi",
+      table: `GABUNG (${settledTransactions.length} order)`,
+      shift: currentShiftName(now),
+      channel: "Kasir",
+      status: "paid",
+      employee: activeEmployeeName(),
+      employeeId: activeEmployeeId(),
+      orderType: "normal",
+      serviceType: combinedServiceType,
+      isStaffDrink: false,
+      discountTotal: totalsObj.discountTotal,
+      discountNote: totalsObj.discountTotal > 0 ? "Gabungan diskon order" : "",
+      subtotal: totalsObj.subtotal,
+      originalTotal: totalsObj.subtotal,
+      grandTotal: totalsObj.grandTotal,
+      payment: method,
+      paid: paidInput,
+      change: method === "Tunai" ? Math.max(0, paidInput - totalsObj.grandTotal) : 0,
+      printWifiQr: Boolean(els.batchWifiReceipt?.checked) && canPrintWifiReceipt(),
+      boothPackage: "none",
+      boothCode: "",
+      items: mergeLineItems(settledTransactions.flatMap((tx) => tx.items || [])),
+    };
+
+    const printed = await printReceipt(summaryReceiptTx, "paid");
+    const printStatus = printed ? "PRINTED" : "PRINT_FAILED";
+    for (const tx of settledTransactions) {
+      tx.printStatus = printStatus;
+      patchLocalHistoryTransaction(tx.id, { printStatus });
+      await updateOfflineTransaction(tx.id, { printStatus }).catch(() => null);
+    }
+
+    renderAll();
+    syncPendingTransactions();
+    if (anyStockChanged) syncInventoryToCloud().catch(() => null);
+
+    setActiveView("orders");
+    state.orderStatus = "kitchen";
+    els.orderStatusTabs?.querySelectorAll("button[data-order-status]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.orderStatus === "kitchen");
+    });
+    renderOrders();
+
+    if (printed) {
+      toast(`${settledTransactions.length} order berhasil dibayar gabungan (${money(totalsObj.grandTotal)})! ☕`, "success");
+    } else {
+      toast(`${settledTransactions.length} order lunas tersimpan. Sambungkan printer untuk cetak ulang.`, "warning");
+    }
+    completeDeferredShiftLogout();
+  } catch (err) {
+    console.error("submitBatchPayment error:", err);
+    toast("Terjadi kesalahan saat memproses pembayaran gabungan.", "error");
+  } finally {
+    setOrderProcessing(false);
+    if (els.submitBatchPayBtn) {
+      els.submitBatchPayBtn.disabled = false;
+      els.submitBatchPayBtn.textContent = els.submitBatchPayBtn.dataset.idleText || "Bayar & Cetak Gabungan";
+    }
+  }
 }
 
 async function renderPendingSync() {
@@ -9379,11 +10593,13 @@ function loadDraftToCart(id) {
   if (!draft) return null;
   state.cart = draft.items.map((item) => ({ ...item }));
   state.activeDraftId = draft.id;
+  state.payingDraftMode = false;
   els.customerName.value = draft.customer === "Walk-in" || draft.customer === "Teman Migi" ? "" : draft.customer;
   els.tableNumber.value = draft.table === "-" ? "" : draft.table;
   els.orderCustomerName.value = draft.customer === "Walk-in" ? "Teman Migi" : draft.customer;
   els.orderTableNumber.value = draft.table === "-" ? "" : draft.table;
   if (els.orderShift) els.orderShift.value = draft.shift || currentShiftName(draft.createdAt);
+  setOnlineOrderFieldValues(draft);
   setOrderChannel(draft.channel || "Kasir");
   resetOrderAdjustments();
   // Restore diskon yang sudah di-apply saat order di-save sebagai "Bayar Nanti"
@@ -9413,6 +10629,7 @@ function loadDraftToCart(id) {
 function payDraftOrder(id) {
   const draft = loadDraftToCart(id);
   if (!draft) return;
+  state.payingDraftMode = true;
   els.paidAmount.value = totals().grandTotal;
   openOrderModal();
 }
@@ -11723,6 +12940,15 @@ els.orderChannels?.addEventListener("click", (event) => {
   setOrderChannel(button.dataset.channel);
 });
 
+els.onlineShippingFee?.addEventListener("input", syncOnlineOrderFields);
+els.closeInvoicePreview?.addEventListener("click", closeInvoicePreview);
+els.invoicePreviewModal?.addEventListener("click", (event) => {
+  if (event.target === els.invoicePreviewModal) closeInvoicePreview();
+});
+els.downloadInvoiceBtn?.addEventListener("click", () => downloadOnlineInvoice());
+els.copyInvoiceCaptionBtn?.addEventListener("click", () => copyInvoiceCaption());
+els.shareInvoiceBtn?.addEventListener("click", shareOnlineInvoice);
+
   els.orderStatusTabs?.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-order-status]");
   if (!button) return;
@@ -11779,6 +13005,11 @@ els.orderList?.addEventListener("click", (event) => {
   const editTransactionButton = event.target.closest("button[data-edit-transaction]");
   const completeKitchenButton = event.target.closest("button[data-complete-kitchen-order]");
   const printLabelButton = event.target.closest("button[data-print-label]");
+  const onlineInvoiceButton = event.target.closest("button[data-online-invoice]");
+  if (onlineInvoiceButton) {
+    openInvoicePreview(onlineInvoiceButton.dataset.onlineInvoice);
+    return;
+  }
   if (payButton) {
     payDraftOrder(payButton.dataset.payDraft);
     return;
@@ -11825,10 +13056,40 @@ els.orderList?.addEventListener("click", (event) => {
 });
 
 els.orderList?.addEventListener("change", (event) => {
+  const selectDraftCheckbox = event.target.closest("input[data-select-draft]");
+  if (selectDraftCheckbox) {
+    toggleDraftSelection(selectDraftCheckbox.dataset.selectDraft, selectDraftCheckbox.checked);
+    return;
+  }
   const paymentSelect = event.target.closest("select[data-edit-payment]");
   if (!paymentSelect) return;
   editPaidPayment(paymentSelect.dataset.editPayment, paymentSelect.value);
 });
+
+els.batchSelectAllBtn?.addEventListener("click", toggleSelectAllDrafts);
+els.batchClearSelectionBtn?.addEventListener("click", clearDraftSelection);
+els.openBatchPayModalBtn?.addEventListener("click", openBatchPayModal);
+els.cancelBatchPayModal?.addEventListener("click", closeBatchPayModal);
+els.closeBatchPayBtn?.addEventListener("click", closeBatchPayModal);
+els.batchPayModal?.addEventListener("click", (event) => {
+  if (event.target === els.batchPayModal) closeBatchPayModal();
+});
+els.batchPaymentMethods?.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-batch-payment]");
+  if (!button) return;
+  state.batchPayment = button.dataset.batchPayment;
+  syncBatchPaymentUi();
+});
+els.batchQuickCashRow?.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-batch-quick-cash]");
+  if (!button || !els.batchPaidAmount) return;
+  const target = button.dataset.batchQuickCash;
+  const { grandTotal } = batchPaymentTotals(getSelectedUnpaidDrafts());
+  els.batchPaidAmount.value = target === "exact" ? grandTotal : Number(target);
+  updateBatchChange();
+});
+els.batchPaidAmount?.addEventListener("input", updateBatchChange);
+els.batchPayForm?.addEventListener("submit", submitBatchPayment);
 
 els.pendingSyncList?.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-reprint-offline]");
@@ -12025,6 +13286,9 @@ els.closingChecklistModal?.addEventListener("click", (event) => {
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && els.closingChecklistModal?.classList.contains("open")) {
     closeClosingChecklistModal();
+  }
+  if (event.key === "Escape" && els.batchPayModal?.classList.contains("open")) {
+    closeBatchPayModal();
   }
 });
 
@@ -12987,7 +14251,9 @@ document.addEventListener("keydown", (event) => {
 
   if (event.key === "Escape") {
     // Tutup modal yang sedang terbuka, prioritas dari paling atas ke paling bawah
-    if (els.orderModal?.classList.contains("open")) {
+    if (els.invoicePreviewModal?.classList.contains("open")) {
+      closeInvoicePreview();
+    } else if (els.orderModal?.classList.contains("open")) {
       closeOrderModal();
     } else if (els.customOrderModal?.classList.contains("open")) {
       closeCustomOrderModal();

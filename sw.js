@@ -1,4 +1,4 @@
-const CACHE_NAME = "kasir-migi-v190";
+const CACHE_NAME = "kasir-migi-v195";
 const APP_SHELL = [
   "/app",
   "/pos.html",
@@ -18,6 +18,7 @@ const APP_SHELL = [
   "/assets/logo-paw-blue-transparent.png",
   "/assets/pwa-icon-192.png",
   "/assets/pwa-icon-512.png",
+  "/assets/qris-migi.jpg",
   "/photobooth/",
   "/photobooth/index.html",
   "/photobooth/style.css",

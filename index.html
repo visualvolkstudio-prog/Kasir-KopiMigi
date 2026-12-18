@@ -21,7 +21,7 @@
     <link rel="preload" href="assets/phosphor/Phosphor-Fill.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="assets/phosphor.css?v=23" />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300..900;1,9..40,300..900&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=175" />
+    <link rel="stylesheet" href="styles.css?v=195" />
   </head>
   <body>
     <section class="login-screen" id="loginScreen" aria-label="Login kasir">
@@ -116,6 +116,8 @@
               <div><span>Subtotal</span><strong id="subtotal">Rp0</strong></div>
               <div id="discountLine" hidden><span>Diskon</span><strong id="discountTotal">-Rp0</strong></div>
               <div class="grand"><span>Total</span><strong id="grandTotal">Rp0</strong></div>
+              <div id="shippingLine" hidden><span>Ongkir (terpisah)</span><strong id="shippingFeeTotal">Rp0</strong></div>
+              <div id="invoiceGrandLine" class="invoice-grand-line" hidden><span>Total Tagihan</span><strong id="invoiceGrandTotal">Rp0</strong></div>
             </div>
           </section>
 
@@ -162,7 +164,27 @@
                   <i class="ph ph-shopping-bag" aria-hidden="true"></i>
                   <span>ShopeeFood</span>
                 </button>
+                <button data-channel="Online" type="button">
+                  <i class="ph ph-globe" aria-hidden="true"></i>
+                  <span>Online</span>
+                </button>
               </div>
+            </div>
+            <div class="online-order-fields" id="onlineOrderFields" hidden>
+              <p class="eyebrow">Pengiriman <small>(opsional)</small></p>
+              <label>
+                No. HP / WA
+                <input id="onlineCustomerPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="08xx" />
+              </label>
+              <label>
+                Alamat kirim
+                <textarea id="onlineShippingAddress" rows="2" placeholder="Alamat lengkap"></textarea>
+              </label>
+              <label>
+                Ongkir
+                <input id="onlineShippingFee" type="number" min="0" step="any" inputmode="numeric" placeholder="0" />
+              </label>
+              <p class="online-order-hint">Ongkir bersifat opsional dan tidak dihitung sebagai omzet produk.</p>
             </div>
             <div class="photobooth-inline">
               <label>
@@ -203,7 +225,7 @@
                 </div>
                 <p class="voucher-discount-info" id="voucherDiscountInfo">Voucher dibuat Owner di tab Analitik.</p>
               </div>
-              <label>
+              <label id="paidAmountWrap">
                 <span id="paidAmountLabel">Dibayar</span>
                 <input id="paidAmount" type="number" min="0" step="any" inputmode="numeric" placeholder="0" />
                 <small class="rupiah-preview" id="paidAmountPreview" aria-live="polite"></small>
@@ -214,7 +236,7 @@
                 <button class="quick-cash-btn" type="button" data-quick-cash="50000">50.000</button>
                 <button class="quick-cash-btn" type="button" data-quick-cash="100000">100.000</button>
               </div>
-              <div class="change-line">
+              <div class="change-line" id="changeLine">
                 <span>Kembalian</span>
                 <strong id="changeDue">Rp0</strong>
               </div>
@@ -230,6 +252,76 @@
           <div class="modal-action-primary">
             <button class="secondary-button" id="billOrderBtn" type="button" data-idle-text="Bayar Nanti">Bayar Nanti</button>
             <button class="primary-button" type="submit" data-idle-text="Bayar &amp; Cetak">Bayar &amp; Cetak</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <section class="order-modal batch-pay-modal" id="batchPayModal" aria-label="Gabung pembayaran" aria-hidden="true">
+      <form class="order-card" id="batchPayForm">
+        <div class="modal-head">
+          <div>
+            <h2>Gabung Pembayaran</h2>
+          </div>
+          <div class="modal-head-actions">
+            <button class="icon-button modal-close" id="cancelBatchPayModal" type="button" title="Tutup">
+              <i class="ph ph-x" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <div class="order-modal-grid">
+          <section class="order-summary-pane" aria-label="Ringkasan order gabungan">
+            <div class="modal-section-title">
+              <h3 id="batchModalOrdersHeading">Order Terpilih</h3>
+            </div>
+            <div class="modal-order-list batch-order-list" id="batchModalOrderList"></div>
+            <div class="totals modal-totals">
+              <div><span>Subtotal</span><strong id="batchSubtotal">Rp0</strong></div>
+              <div id="batchDiscountLine" hidden><span>Total Diskon</span><strong id="batchDiscountTotal">-Rp0</strong></div>
+              <div class="grand"><span>Total Gabungan</span><strong id="batchGrandTotal">Rp0</strong></div>
+            </div>
+          </section>
+
+          <section class="order-payment-pane" aria-label="Detail pembayaran gabungan">
+            <div class="payment-box">
+              <p class="eyebrow">Metode Pembayaran</p>
+              <div class="segmented payment-methods" id="batchPaymentMethods" role="tablist" aria-label="Metode bayar gabungan">
+                <button class="active" data-batch-payment="Tunai" type="button">
+                  <i class="ph ph-money" aria-hidden="true"></i>
+                  <span>Tunai</span>
+                </button>
+                <button data-batch-payment="QRIS" type="button">
+                  <i class="ph ph-qr-code" aria-hidden="true"></i>
+                  <span>QRIS</span>
+                </button>
+              </div>
+              <label>
+                <span id="batchPaidAmountLabel">Dibayar</span>
+                <input id="batchPaidAmount" type="number" min="0" step="any" inputmode="numeric" placeholder="0" />
+                <small class="rupiah-preview" id="batchPaidAmountPreview" aria-live="polite"></small>
+              </label>
+              <div class="quick-cash-row" id="batchQuickCashRow" role="group" aria-label="Tombol cepat uang tunai gabungan">
+                <button class="quick-cash-btn" type="button" data-batch-quick-cash="exact">Uang Pas</button>
+                <button class="quick-cash-btn" type="button" data-batch-quick-cash="50000">50.000</button>
+                <button class="quick-cash-btn" type="button" data-batch-quick-cash="100000">100.000</button>
+                <button class="quick-cash-btn" type="button" data-batch-quick-cash="200000">200.000</button>
+              </div>
+              <div class="change-line">
+                <span>Kembalian</span>
+                <strong id="batchChangeDue">Rp0</strong>
+              </div>
+              <label class="toggle-line checkout-wifi-line" id="batchWifiLine" hidden>
+                <input id="batchWifiReceipt" type="checkbox" />
+                Cetak QR WiFi di struk
+              </label>
+              <p class="batch-pay-hint">Semua order terpilih akan dilunasi masing-masing dan dicetak dalam 1 struk rekap gabungan.</p>
+            </div>
+          </section>
+        </div>
+        <div class="modal-actions">
+          <button class="secondary-button" id="closeBatchPayBtn" type="button">Batal</button>
+          <div class="modal-action-primary">
+            <button class="primary-button" id="submitBatchPayBtn" type="submit" data-idle-text="Bayar &amp; Cetak Gabungan">Bayar &amp; Cetak Gabungan</button>
           </div>
         </div>
       </form>
@@ -337,6 +429,35 @@
           <button class="primary-button" type="submit">Konfirmasi Update Stock</button>
         </div>
       </form>
+    </section>
+
+    <section class="order-modal invoice-preview-modal" id="invoicePreviewModal" aria-label="Invoice online" aria-hidden="true">
+      <div class="order-card invoice-preview-card">
+        <div class="modal-head">
+          <div>
+            <p class="eyebrow">Penjualan Online</p>
+            <h2 id="invoicePreviewTitle">Invoice</h2>
+          </div>
+          <button class="icon-button modal-close" id="closeInvoicePreview" type="button" title="Tutup">
+            <i class="ph ph-x" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="invoice-preview-body">
+          <img id="invoicePreviewImage" alt="Pratinjau invoice" />
+          <div class="invoice-caption-box">
+            <div class="invoice-caption-head">
+              <label for="invoiceCaptionText">Template pesan</label>
+              <button class="secondary-button compact" id="copyInvoiceCaptionBtn" type="button">Salin Teks</button>
+            </div>
+            <textarea id="invoiceCaptionText" rows="4" spellcheck="false"></textarea>
+          </div>
+          <p class="invoice-preview-status" id="invoicePreviewStatus"></p>
+        </div>
+        <div class="modal-actions">
+          <button class="secondary-button" id="downloadInvoiceBtn" type="button"><i class="ph ph-download-simple" aria-hidden="true"></i> Unduh</button>
+          <button class="primary-button whatsapp-button" id="shareInvoiceBtn" type="button"><i class="ph ph-share-network" aria-hidden="true"></i> <span id="shareInvoiceLabel">Bagikan Invoice</span></button>
+        </div>
+      </div>
     </section>
 
     <section class="order-modal employee-delete-modal" id="employeeDeleteModal" aria-label="Konfirmasi hapus crew" aria-hidden="true">
@@ -719,6 +840,19 @@
             </div>
             <input class="order-date-filter" id="paidOrderDate" type="date" hidden />
             <div class="segmented order-category-tabs" id="paidOrderCategoryTabs" role="tablist" aria-label="Kategori order sudah dibayar" hidden></div>
+          </div>
+          <div class="batch-pay-bar" id="batchPayBar" hidden>
+            <div class="batch-pay-bar__info">
+              <button class="secondary-button compact" id="batchSelectAllBtn" type="button">Pilih Semua</button>
+              <span class="batch-pay-bar__summary" id="batchPaySummary">Pilih minimal 2 order untuk gabung bayar</span>
+            </div>
+            <div class="batch-pay-bar__actions">
+              <button class="secondary-button compact" id="batchClearSelectionBtn" type="button" hidden>Batal</button>
+              <button class="primary-button compact" id="openBatchPayModalBtn" type="button" disabled>
+                <i class="ph ph-stack" aria-hidden="true"></i>
+                <span>Gabung &amp; Bayar</span>
+              </button>
+            </div>
           </div>
           <div class="history-list order-list" id="orderList"></div>
           <section class="history-panel pending-sync-panel">
@@ -1969,6 +2103,6 @@
     <div class="toast toast--urgent" id="toastUrgent" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
     <script src="assets/vendor/qrcode-generator.js?v=1"></script>
-    <script src="app.js?v=175"></script>
+    <script src="app.js?v=195"></script>
   </body>
 </html>
