@@ -2401,19 +2401,23 @@ function buildOnlineInvoiceCaption(transaction = {}, isReminder = false) {
   const lowerName = rawName.toLowerCase();
   const hasCustomName = Boolean(rawName && lowerName !== "teman migi" && lowerName !== "walk-in");
   const greeting = hasCustomName ? `Halo Kak ${rawName}` : "Halo Kak";
-  const itemSummary = mergeLineItems(transaction?.items || [])
-    .map((item) => (Number(item.qty || 1) > 1 ? `${item.qty}x ${item.name}` : item.name))
-    .filter(Boolean)
-    .join(", ");
+  const itemLines = mergeLineItems(transaction?.items || [])
+    .filter((item) => item?.name)
+    .map((item) => `- ${Number(item.qty || 1) > 1 ? `${item.qty}x ` : ""}${item.name}`);
+  const shippingFee = Math.max(0, Number(transaction?.shippingFee || 0));
+  if (shippingFee > 0) itemLines.push(`- Ongkir ${money(shippingFee)}`);
   const total = money(onlineInvoiceTotal(transaction));
-  if (isReminder) {
-    return itemSummary
-      ? `${greeting}, izin follow up pesanan ${itemSummary} (${total}) ya. QRIS-nya ada di gambar, makasih 🙏`
-      : `${greeting}, izin follow up pesanannya (${total}) ya. QRIS-nya ada di gambar, makasih 🙏`;
-  }
-  return itemSummary
-    ? `${greeting}, ini rincian pesanan ${itemSummary} + QRIS-nya ya (total ${total}). Kalau sudah bayar boleh kirim buktinya di sini, makasih 🙏`
-    : `${greeting}, ini rincian pesanan + QRIS-nya ya (total ${total}). Kalau sudah bayar boleh kirim buktinya di sini, makasih 🙏`;
+  const intro = isReminder
+    ? `${greeting}, izin follow up pesanannya ya:`
+    : `${greeting}, ini rincian pesanannya ya:`;
+  return [
+    intro,
+    ...itemLines,
+    `Total: ${total}`,
+    "",
+    "QRIS-nya ada di gambar ya, kalau sudah bayar boleh kirim buktinya di sini.",
+    "Terima kasih, sehat selalu dan lancar rezekinya 🙏",
+  ].join("\n");
 }
 
 function closeInvoicePreview() {

@@ -7194,7 +7194,7 @@ body.locked .login-screen { display: grid; }
 .invoice-caption-box textarea {
   width: 100%;
   resize: vertical;
-  min-height: 76px;
+  min-height: 118px;
   font: inherit;
   font-size: 12.5px;
   line-height: 1.45;
